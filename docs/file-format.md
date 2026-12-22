@@ -136,6 +136,22 @@ Element types are `shape`, `image`, `text`, and `connector`. `order` is the z-or
 
 Every ID is a prefixed ULID: `dgm_`, `cht_`, or `el_` followed by the ULID. IDs are unique within the document, sortable by creation time, and safe to use in file names.
 
+## Runtime API
+
+The Rust core keeps each open document in memory as a session. The UI talks to it through `src/format/api.ts`:
+
+| Function | Rust command | Purpose |
+|---|---|---|
+| `newDocument(title?)` | `document_new` | Start an empty document |
+| `openDocument(path)` | `document_open` | Read a `.egaku` file |
+| `saveDocument(sessionId, document, path?)` | `document_save` | Write the file; reuses the last path when `path` is omitted |
+| `closeDocument(sessionId)` | `document_close` | Drop the session |
+| `addAsset(sessionId, blob)` | `asset_add` | Store an image; the bytes travel raw, not as JSON |
+| `getCanvas` / `putCanvas` | `canvas_get` / `canvas_put` | Load or store a canvas with its SVG preview |
+| `assetUrl` / `previewUrl` | `egaku-asset://` scheme | URLs for `<img src>` |
+
+Read-only sessions reject every change. Assets stay in memory until the session closes, so undoing the removal of an image still works after a save; only the file on disk drops unreferenced assets.
+
 ## Out of scope for v1
 
 Element groups, layers, comments, and version history inside the file.

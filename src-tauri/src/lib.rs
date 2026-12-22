@@ -1,4 +1,14 @@
+mod commands;
 pub mod format;
+pub mod session;
+
+use tauri::Manager;
+use tauri::http::{Response, StatusCode, header::CONTENT_TYPE};
+
+use session::Sessions;
+
+/// URL scheme that serves images and diagram previews of open documents.
+pub const ASSET_SCHEME: &str = "egaku-asset";
 
 // Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
 #[tauri::command]
@@ -10,7 +20,27 @@ fn greet(name: &str) -> String {
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
-        .invoke_handler(tauri::generate_handler![greet])
+        .manage(Sessions::default())
+        .register_uri_scheme_protocol(ASSET_SCHEME, |ctx, request| {
+            let sessions = ctx.app_handle().state::<Sessions>();
+            let response = match sessions.resource(request.uri().path()) {
+                Some((bytes, mime)) => Response::builder().header(CONTENT_TYPE, mime).body(bytes),
+                None => Response::builder()
+                    .status(StatusCode::NOT_FOUND)
+                    .body(Vec::new()),
+            };
+            response.unwrap_or_default()
+        })
+        .invoke_handler(tauri::generate_handler![
+            greet,
+            commands::document_new,
+            commands::document_open,
+            commands::document_save,
+            commands::document_close,
+            commands::asset_add,
+            commands::canvas_get,
+            commands::canvas_put,
+        ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

@@ -139,7 +139,7 @@ fn validate_ids(package: &Package) -> Result<(), FormatError> {
     Ok(())
 }
 
-fn is_valid_block_id(id: &str) -> bool {
+pub fn is_valid_block_id(id: &str) -> bool {
     !id.is_empty()
         && id
             .bytes()
