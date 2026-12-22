@@ -3,11 +3,11 @@ mod export;
 pub mod format;
 pub mod session;
 
-use tauri::Manager;
 use tauri::http::{
     Response, StatusCode,
     header::{ACCESS_CONTROL_ALLOW_ORIGIN, CONTENT_TYPE},
 };
+use tauri::{Builder, Manager, Runtime};
 
 use session::Sessions;
 
@@ -16,9 +16,17 @@ pub const ASSET_SCHEME: &str = "egaku-asset";
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    with_document_api(tauri::Builder::default())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
+        .run(tauri::generate_context!())
+        .expect("error while running tauri application");
+}
+
+/// Adds the document sessions, the asset scheme and every command the UI
+/// calls. Shared by the app and the IPC tests.
+pub fn with_document_api<R: Runtime>(builder: Builder<R>) -> Builder<R> {
+    builder
         .manage(Sessions::default())
         .register_uri_scheme_protocol(ASSET_SCHEME, |ctx, request| {
             let sessions = ctx.app_handle().state::<Sessions>();
@@ -45,6 +53,4 @@ pub fn run() {
             export::export_markdown,
             export::file_write,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
 }

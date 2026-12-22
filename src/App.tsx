@@ -9,10 +9,17 @@ import { useDocument } from "./app/useDocument";
 import { DocumentEditor } from "./editor/DocumentEditor";
 import { insertBlock } from "./editor/insertBlock";
 import { addAsset } from "./format/api";
-import { exportMarkdown, exportPdf, exportPng, type ExportContext } from "./export";
+import type { ExportContext } from "./export";
 import "./styles/app.css";
 
-const EXPORTERS = { markdown: exportMarkdown, pdf: exportPdf, png: exportPng };
+type ExportKind = "markdown" | "pdf" | "png";
+
+// The exporters pull in PDF and image libraries, so they load on first use.
+async function runExporter(kind: ExportKind, context: ExportContext) {
+  const exporters = await import("./export");
+  const run = { markdown: exporters.exportMarkdown, pdf: exporters.exportPdf, png: exporters.exportPng }[kind];
+  return run(context);
+}
 
 export default function App() {
   const doc = useDocument();
@@ -36,7 +43,7 @@ export default function App() {
   );
 
   const runExport = useCallback(
-    async (kind: keyof typeof EXPORTERS) => {
+    async (kind: ExportKind) => {
       if (!opened || !editor || !sheetRef.current) return;
       const context: ExportContext = {
         sessionId: opened.sessionId,
@@ -45,7 +52,7 @@ export default function App() {
         sheet: sheetRef.current,
       };
       try {
-        const path = await EXPORTERS[kind](context);
+        const path = await runExporter(kind, context);
         if (path) setNotice({ kind: "info", text: `Exported to ${path}` });
       } catch (error) {
         setNotice({ kind: "error", text: `Could not export: ${String(error)}` });

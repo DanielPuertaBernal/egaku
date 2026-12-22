@@ -39,6 +39,17 @@ textarea {
   outline-offset: 2px;
 }
 
+/* Narrow windows (tiled or half-screen): less paper around the text. */
+@media (max-width: 900px) {
+  .desk {
+    padding: 16px 8px 80px;
+  }
+
+  .sheet {
+    padding: 32px 28px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -52,7 +63,7 @@ textarea {
 
 .app {
   display: grid;
-  grid-template-rows: var(--toolbar-height) 1fr;
+  grid-template-rows: auto 1fr;
   height: 100%;
 }
 
@@ -75,9 +86,11 @@ textarea {
 
 .toolbar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 4px;
-  padding: 0 12px;
+  min-height: var(--toolbar-height);
+  padding: 8px 12px;
   background: var(--sheet);
   border-bottom: 1px solid var(--line);
 }
