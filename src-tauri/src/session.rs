@@ -145,6 +145,33 @@ impl Sessions {
         })
     }
 
+    /// Fails with `UnknownSession` unless the session is open.
+    pub fn ensure_open(&self, session_id: u64) -> Result<(), SessionError> {
+        self.with(session_id, |_| Ok(()))
+    }
+
+    /// The bytes of an image of an open document, if it has one with that id.
+    pub fn asset_bytes(
+        &self,
+        session_id: u64,
+        asset_id: &str,
+    ) -> Result<Option<Vec<u8>>, SessionError> {
+        self.with(session_id, |session| {
+            Ok(session.package.assets.get(asset_id).cloned())
+        })
+    }
+
+    /// The SVG preview of a diagram, if it has been rendered.
+    pub fn preview(
+        &self,
+        session_id: u64,
+        diagram_id: &str,
+    ) -> Result<Option<String>, SessionError> {
+        self.with(session_id, |session| {
+            Ok(session.package.previews.get(diagram_id).cloned())
+        })
+    }
+
     /// Resolves an `egaku-asset://` URL path of the form
     /// `/<session>/assets/<assetId>` or `/<session>/previews/<diagramId>.svg`
     /// to its bytes and MIME type. Slashes may arrive percent-encoded.
