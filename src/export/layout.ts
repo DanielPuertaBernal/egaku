@@ -1,4 +1,4 @@
-// Pure helpers for the raster exports (PNG and PDF).
+// Pure helpers for the PNG export.
 
 /** Conservative limits that hold for WebKitGTK (Linux) and WebView2 (Windows). */
 export const MAX_CANVAS_SIDE = 16384;
@@ -24,54 +24,4 @@ export function safePixelRatio(width: number, height: number, wanted: number): n
     ratio = Math.round((ratio - 0.01) * 100) / 100;
   }
   return Math.max(ratio, 0.01);
-}
-
-export interface BlockBounds {
-  top: number;
-  bottom: number;
-}
-
-export interface PageSlice {
-  start: number;
-  end: number;
-}
-
-const EPSILON = 0.5;
-
-/**
- * Splits a document of `totalHeight` into pages of at most `pageHeight`.
- * Pages break at the bottom of a top-level block when one fits; a block taller
- * than a page is sliced. A page that starts after a block break skips the gap
- * up to the next block.
- */
-export function computePageSlices(input: {
-  blocks: BlockBounds[];
-  pageHeight: number;
-  totalHeight: number;
-}): PageSlice[] {
-  const { pageHeight, totalHeight } = input;
-  if (!(pageHeight > 0)) throw new Error("pageHeight must be positive");
-  const blocks = [...input.blocks].sort((a, b) => a.top - b.top);
-  const pages: PageSlice[] = [];
-
-  let start = 0;
-  while (start < totalHeight - EPSILON) {
-    const limit = start + pageHeight;
-    if (limit >= totalHeight - EPSILON) {
-      pages.push({ start, end: totalHeight });
-      break;
-    }
-    const cut = blocks
-      .filter((b) => b.bottom > start + EPSILON && b.bottom <= limit + EPSILON)
-      .reduce<number | null>((best, b) => (best === null || b.bottom > best ? b.bottom : best), null);
-    if (cut === null) {
-      pages.push({ start, end: limit });
-      start = limit;
-      continue;
-    }
-    pages.push({ start, end: cut });
-    const next = blocks.find((b) => b.top >= cut - EPSILON);
-    start = next && next.top < totalHeight ? Math.max(cut, next.top) : cut;
-  }
-  return pages;
 }

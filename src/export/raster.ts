@@ -1,4 +1,4 @@
-// Renders the document sheet to a canvas, for the PNG and PDF exports.
+// Renders the document sheet to a canvas, for the PNG export.
 import { toCanvas } from "html-to-image";
 
 import { safePixelRatio } from "./layout";
@@ -7,14 +7,14 @@ const WANTED_PIXEL_RATIO = 2;
 const STYLE_ID = "egaku-export-style";
 
 /**
- * Hides editor-only decorations of the live document while it is captured.
- * Controls are hidden, not removed, so the layout (and the block offsets used
- * for page breaks) stays the same as on screen.
+ * Hides editor-only decorations of the sheet copy while it is captured. Controls
+ * are hidden, not removed, so the layout stays the same as on screen.
  */
 const EXPORT_CSS = `
 [data-exporting] [data-export-ignore] { visibility: hidden !important; }
 [data-exporting] .is-editor-empty::before,
 [data-exporting] .is-empty::before { content: none !important; }
+[data-exporting] .ProseMirror { min-height: 0 !important; }
 [data-exporting] .ProseMirror-selectednode,
 [data-exporting] .ProseMirror-selectednode > *,
 [data-exporting] .block--selected > .block__frame { outline: none !important; }
@@ -23,47 +23,56 @@ const EXPORT_CSS = `
 [data-exporting] .ProseMirror-trailingBreak { display: none !important; }
 `;
 
-export interface SheetCapture {
-  canvas: HTMLCanvasElement;
-  /** Document size in CSS pixels. */
-  width: number;
-  height: number;
-  /** Canvas pixels per CSS pixel. The canvas can be slightly shorter than `height`. */
-  scale: number;
+/** The PNG is always rendered at this layout width, so it looks the same on any window size. */
+export const EXPORT_WIDTH = 760;
+const EXPORT_PADDING = "56px 72px";
+
+/** Resolves when the images of `root` have loaded, so their height is known. */
+async function imagesLoaded(root: HTMLElement): Promise<void> {
+  const pending = Array.from(root.querySelectorAll("img")).filter((img) => !img.complete);
+  await Promise.all(pending.map((img) => img.decode().catch(() => undefined)));
 }
 
-export async function captureSheet(sheet: HTMLElement): Promise<SheetCapture> {
-  const width = Math.ceil(sheet.getBoundingClientRect().width);
-  const height = Math.ceil(sheet.scrollHeight);
-  const pixelRatio = safePixelRatio(width, height, WANTED_PIXEL_RATIO);
-
+/**
+ * Renders the sheet to a canvas at `EXPORT_WIDTH`. A copy of the sheet is laid out offscreen
+ * at that width (the app's CSS shrinks the padding on narrow windows, so the sheet's own
+ * width and padding are set inline), which also leaves the live editor untouched.
+ */
+export async function captureSheet(sheet: HTMLElement): Promise<HTMLCanvasElement> {
   const style = document.createElement("style");
   style.id = STYLE_ID;
   style.textContent = EXPORT_CSS;
   document.head.appendChild(style);
-  sheet.setAttribute("data-exporting", "");
+
+  const host = document.createElement("div");
+  host.style.cssText = "position:fixed;left:-100000px;top:0;pointer-events:none";
+  const copy = sheet.cloneNode(true) as HTMLElement;
+  copy.setAttribute("data-exporting", "");
+  Object.assign(copy.style, {
+    boxSizing: "border-box",
+    width: `${EXPORT_WIDTH}px`,
+    maxWidth: `${EXPORT_WIDTH}px`,
+    minHeight: "0",
+    margin: "0",
+    padding: EXPORT_PADDING,
+    boxShadow: "none",
+    borderRadius: "0",
+  });
+  host.appendChild(copy);
+  document.body.appendChild(host);
   try {
-    const canvas = await toCanvas(sheet, {
-      pixelRatio,
+    await imagesLoaded(copy);
+    const height = Math.ceil(copy.scrollHeight);
+    return await toCanvas(copy, {
+      pixelRatio: safePixelRatio(EXPORT_WIDTH, height, WANTED_PIXEL_RATIO),
       backgroundColor: "#ffffff",
-      style: { boxShadow: "none", borderRadius: "0", margin: "0" },
+      width: EXPORT_WIDTH,
+      height,
     });
-    return { canvas, width, height, scale: pixelRatio };
   } finally {
-    sheet.removeAttribute("data-exporting");
+    host.remove();
     style.remove();
   }
-}
-
-/** Top and bottom of each top-level block, relative to the top of the sheet. */
-export function blockBounds(sheet: HTMLElement): { top: number; bottom: number }[] {
-  const origin = sheet.getBoundingClientRect().top;
-  const root = sheet.querySelector(".ProseMirror");
-  if (!root) return [];
-  return Array.from(root.children).map((child) => {
-    const rect = child.getBoundingClientRect();
-    return { top: rect.top - origin, bottom: rect.bottom - origin };
-  });
 }
 
 export function canvasToPng(canvas: HTMLCanvasElement): Promise<Uint8Array> {
