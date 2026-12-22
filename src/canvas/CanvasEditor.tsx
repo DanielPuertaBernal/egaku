@@ -1,0 +1,955 @@
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ClipboardEvent,
+  type CSSProperties,
+  type KeyboardEvent,
+  type MouseEvent,
+  type PointerEvent,
+  type ReactElement,
+} from "react";
+import { createPortal } from "react-dom";
+
+import { useSession } from "../app/session";
+import { addAsset, assetUrl, getCanvas, putCanvas } from "../format/api";
+import type { Canvas } from "../format/types";
+import {
+  canvasBounds,
+  connectorPoints,
+  elementBounds,
+  elementsInRect,
+  handlePoints,
+  hitTest,
+  normalizeRect,
+  resizeRect,
+  unionRects,
+  type Handle,
+  type Point,
+  type Rect,
+} from "./geometry";
+import {
+  DiamondIcon,
+  EllipseIcon,
+  FitIcon,
+  ImageIcon,
+  LineIcon,
+  RectIcon,
+  RedoIcon,
+  SelectIcon,
+  TextIcon,
+  UndoIcon,
+  ZoomInIcon,
+  ZoomOutIcon,
+} from "./icons";
+import { collectImageUris, fitImageSize, IMAGE_TYPES, isImageType, naturalSize } from "./images";
+import {
+  addElement,
+  bringToFront,
+  createConnector,
+  createHistory,
+  createImage,
+  createShape,
+  createText,
+  deleteElements,
+  discardLast,
+  moveElements,
+  newCanvas,
+  newElementId,
+  pushHistory,
+  redo,
+  sendToBack,
+  setBox,
+  setConnectorEnd,
+  undo,
+  updateArrows,
+  updateStyle,
+  updateText,
+  type History,
+} from "./model";
+import { PropertiesPanel, type PanelActions } from "./PropertiesPanel";
+import { renderCanvasSvg } from "./render";
+import { canvasNodes, FONT_FAMILY } from "./scene";
+import { SvgTree } from "./SvgTree";
+import "./canvas.css";
+
+type Tool = "select" | "basic.rect" | "basic.ellipse" | "basic.diamond" | "text" | "line";
+
+interface View {
+  x: number;
+  y: number;
+  zoom: number;
+}
+
+type Drag =
+  | { kind: "move"; start: Point; base: Canvas; ids: string[]; moved: boolean }
+  | { kind: "resize"; start: Point; base: Canvas; id: string; handle: Handle; rect0: Rect }
+  | { kind: "endpoint"; base: Canvas; id: string; which: "from" | "to" }
+  | { kind: "create"; start: Point; base: Canvas; tool: Tool; id: string }
+  | { kind: "marquee"; start: Point; additive: boolean; baseSelection: string[] }
+  | { kind: "pan"; startClient: Point; view0: View };
+
+interface Editing {
+  id: string;
+  value: string;
+  isNew: boolean;
+}
+
+const MIN_ZOOM = 0.1;
+const MAX_ZOOM = 8;
+const MIN_SIZE = 4;
+const DRAG_THRESHOLD = 3;
+const DEFAULT_SIZES: Record<string, { w: number; h: number }> = {
+  "basic.rect": { w: 140, h: 80 },
+  "basic.ellipse": { w: 140, h: 80 },
+  "basic.diamond": { w: 140, h: 100 },
+  text: { w: 200, h: 32 },
+};
+const RESIZE_CURSORS: Record<Handle, string> = {
+  nw: "nwse-resize",
+  se: "nwse-resize",
+  ne: "nesw-resize",
+  sw: "nesw-resize",
+  n: "ns-resize",
+  s: "ns-resize",
+  e: "ew-resize",
+  w: "ew-resize",
+};
+const TOOLS: { tool: Tool; label: string; key: string; icon: ReactElement }[] = [
+  { tool: "select", label: "Select", key: "V", icon: <SelectIcon /> },
+  { tool: "basic.rect", label: "Rectangle", key: "R", icon: <RectIcon /> },
+  { tool: "basic.ellipse", label: "Ellipse", key: "O", icon: <EllipseIcon /> },
+  { tool: "basic.diamond", label: "Diamond", key: "D", icon: <DiamondIcon /> },
+  { tool: "text", label: "Text", key: "T", icon: <TextIcon /> },
+  { tool: "line", label: "Line", key: "L", icon: <LineIcon /> },
+];
+const TOOL_KEYS: Record<string, Tool> = { v: "select", r: "basic.rect", o: "basic.ellipse", d: "basic.diamond", t: "text", l: "line" };
+
+const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+
+export interface CanvasEditorProps {
+  diagramId: string;
+  /** Called after the editor closes; `saved` is true when a new preview was stored. */
+  onClose(saved: boolean): void;
+}
+
+export function CanvasEditor({ diagramId, onClose }: CanvasEditorProps) {
+  const { sessionId, markDirty } = useSession();
+
+  const rootRef = useRef<HTMLDivElement>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
+  const svgRef = useRef<SVGSVGElement>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const editRef = useRef<HTMLTextAreaElement>(null);
+
+  const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
+  const [hist, setHist] = useState<History | null>(null);
+  const histRef = useRef<History | null>(null);
+  const initialRef = useRef<Canvas | null>(null);
+  const [draft, setDraft] = useState<Canvas | null>(null);
+  const draftRef = useRef<Canvas | null>(null);
+  const [selection, setSelection] = useState<string[]>([]);
+  const [tool, setTool] = useState<Tool>("select");
+  const [view, setViewState] = useState<View>({ x: 0, y: 0, zoom: 1 });
+  const viewRef = useRef(view);
+  const [stage, setStage] = useState({ w: 0, h: 0 });
+  const fittedRef = useRef(false);
+  const [editing, setEditingState] = useState<Editing | null>(null);
+  const editingRef = useRef<Editing | null>(null);
+  const [marquee, setMarquee] = useState<Rect | null>(null);
+  const [spaceDown, setSpaceDown] = useState(false);
+  const spaceRef = useRef(false);
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const dragRef = useRef<Drag | null>(null);
+  const coalesceRef = useRef<{ key: string; at: number } | null>(null);
+
+  const setView = useCallback((v: View) => {
+    viewRef.current = v;
+    setViewState(v);
+  }, []);
+  const setEditing = useCallback((e: Editing | null) => {
+    editingRef.current = e;
+    setEditingState(e);
+  }, []);
+  const setHistory = useCallback((h: History) => {
+    histRef.current = h;
+    setHist(h);
+  }, []);
+  const showDraft = useCallback((c: Canvas | null) => {
+    draftRef.current = c;
+    setDraft(c);
+  }, []);
+
+  // ── Loading ────────────────────────────────────────────────────────────
+  useEffect(() => {
+    let cancelled = false;
+    getCanvas(sessionId, diagramId)
+      .then((loaded) => {
+        if (cancelled) return;
+        const canvas = loaded ?? newCanvas(diagramId);
+        initialRef.current = canvas;
+        setHistory(createHistory(canvas));
+        setStatus("ready");
+      })
+      .catch((e) => {
+        if (cancelled) return;
+        setError(`Could not load the diagram. ${String(e)}`);
+        setStatus("error");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [sessionId, diagramId, setHistory]);
+
+  useEffect(() => {
+    rootRef.current?.focus();
+  }, []);
+
+  useEffect(() => {
+    const el = stageRef.current;
+    if (!el) return;
+    const measure = () => setStage({ w: el.clientWidth, h: el.clientHeight });
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  const present = hist?.present ?? null;
+  const canvas = draft ?? present;
+
+  const fitTo = useCallback(
+    (c: Canvas) => {
+      const b = canvasBounds(c);
+      if (!b) {
+        setView({ x: stage.w / 2, y: stage.h / 2, zoom: 1 });
+        return;
+      }
+      const zoom = clamp(Math.min((stage.w - 120) / Math.max(b.w, 1), (stage.h - 120) / Math.max(b.h, 1), 1.5), MIN_ZOOM, MAX_ZOOM);
+      setView({ zoom, x: stage.w / 2 - (b.x + b.w / 2) * zoom, y: stage.h / 2 - (b.y + b.h / 2) * zoom });
+    },
+    [stage.w, stage.h, setView],
+  );
+
+  useEffect(() => {
+    if (!fittedRef.current && present && stage.w > 0) {
+      fittedRef.current = true;
+      fitTo(present);
+    }
+  }, [present, stage.w, fitTo]);
+
+  // ── History ────────────────────────────────────────────────────────────
+  const commit = useCallback(
+    (next: Canvas, coalesceKey?: string) => {
+      const h = histRef.current;
+      if (!h || next === h.present) return;
+      const now = Date.now();
+      const last = coalesceRef.current;
+      if (coalesceKey && last && last.key === coalesceKey && now - last.at < 900 && h.past.length > 0) {
+        coalesceRef.current = { key: coalesceKey, at: now };
+        setHistory({ ...h, present: next });
+        return;
+      }
+      coalesceRef.current = coalesceKey ? { key: coalesceKey, at: now } : null;
+      setHistory(pushHistory(h, next));
+    },
+    [setHistory],
+  );
+
+  const apply = useCallback(
+    (fn: (c: Canvas) => Canvas, coalesceKey?: string) => {
+      const h = histRef.current;
+      if (h) commit(fn(h.present), coalesceKey);
+    },
+    [commit],
+  );
+
+  const doUndo = useCallback(() => {
+    const h = histRef.current;
+    if (!h) return;
+    coalesceRef.current = null;
+    const next = undo(h);
+    setHistory(next);
+    setSelection((s) => s.filter((id) => next.present.elements[id]));
+  }, [setHistory]);
+
+  const doRedo = useCallback(() => {
+    const h = histRef.current;
+    if (!h) return;
+    coalesceRef.current = null;
+    const next = redo(h);
+    setHistory(next);
+    setSelection((s) => s.filter((id) => next.present.elements[id]));
+  }, [setHistory]);
+
+  // ── View ───────────────────────────────────────────────────────────────
+  const zoomAt = useCallback(
+    (factor: number, cx: number, cy: number) => {
+      const v = viewRef.current;
+      const zoom = clamp(v.zoom * factor, MIN_ZOOM, MAX_ZOOM);
+      const k = zoom / v.zoom;
+      setView({ zoom, x: cx - (cx - v.x) * k, y: cy - (cy - v.y) * k });
+    },
+    [setView],
+  );
+
+  useEffect(() => {
+    const el = stageRef.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      if (e.ctrlKey || e.metaKey) {
+        const r = el.getBoundingClientRect();
+        zoomAt(Math.exp(-e.deltaY * 0.0015), e.clientX - r.left, e.clientY - r.top);
+      } else {
+        const v = viewRef.current;
+        setView({ ...v, x: v.x - e.deltaX, y: v.y - e.deltaY });
+      }
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  }, [zoomAt, setView]);
+
+  const toWorld = (clientX: number, clientY: number): Point => {
+    const r = svgRef.current!.getBoundingClientRect();
+    const v = viewRef.current;
+    return [(clientX - r.left - v.x) / v.zoom, (clientY - r.top - v.y) / v.zoom];
+  };
+
+  const stageCenterWorld = (): Point => {
+    const v = viewRef.current;
+    return [(stage.w / 2 - v.x) / v.zoom, (stage.h / 2 - v.y) / v.zoom];
+  };
+
+  // ── Text editing ───────────────────────────────────────────────────────
+  const beginEdit = useCallback(
+    (id: string, isNew = false) => {
+      const el = histRef.current?.present.elements[id];
+      if (!el || (el.type !== "shape" && el.type !== "text")) return;
+      setSelection([id]);
+      setEditing({ id, value: el.text?.value ?? "", isNew });
+    },
+    [setEditing],
+  );
+
+  useEffect(() => {
+    if (editing && editRef.current && document.activeElement !== editRef.current) {
+      editRef.current.focus();
+      editRef.current.select();
+    }
+  }, [editing?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const finishEdit = useCallback(
+    (save: boolean) => {
+      const e = editingRef.current;
+      if (!e) return;
+      setEditing(null);
+      const h = histRef.current;
+      if (!h) return;
+      if (e.isNew && (!save || e.value.trim() === "")) {
+        setHistory(discardLast(h));
+        setSelection([]);
+        return;
+      }
+      if (save) commit(updateText(h.present, [e.id], { value: e.value }));
+      rootRef.current?.focus();
+    },
+    [commit, setEditing, setHistory],
+  );
+
+  // ── Images ─────────────────────────────────────────────────────────────
+  const insertImage = useCallback(
+    async (blob: Blob) => {
+      try {
+        setError(null);
+        const assetId = await addAsset(sessionId, blob);
+        const natural = await naturalSize(blob);
+        const size = fitImageSize(natural.w, natural.h);
+        const [cx, cy] = stageCenterWorld();
+        const { id, element } = createImage(assetId, {
+          x: Math.round(cx - size.w / 2),
+          y: Math.round(cy - size.h / 2),
+          ...size,
+        });
+        apply((c) => addElement(c, id, element));
+        setSelection([id]);
+        setTool("select");
+      } catch (e) {
+        setError(`Could not add the image. ${String(e)}`);
+      }
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [sessionId, apply, stage.w, stage.h],
+  );
+
+  const onPaste = (e: ClipboardEvent) => {
+    const target = e.target as HTMLElement;
+    if (target.tagName === "TEXTAREA" || target.tagName === "INPUT") return;
+    const file = [...(e.clipboardData?.files ?? [])].find((f) => isImageType(f.type));
+    if (!file) return;
+    e.preventDefault();
+    void insertImage(file);
+  };
+
+  // ── Pointer ────────────────────────────────────────────────────────────
+  const capture = (e: PointerEvent) => svgRef.current?.setPointerCapture(e.pointerId);
+
+  const onPointerDown = (e: PointerEvent<SVGSVGElement>) => {
+    rootRef.current?.focus({ preventScroll: true });
+    if (!canvas || !present) return;
+    if (editingRef.current) finishEdit(true);
+    if (e.button === 1 || (e.button === 0 && spaceRef.current)) {
+      e.preventDefault();
+      capture(e);
+      dragRef.current = { kind: "pan", startClient: [e.clientX, e.clientY], view0: viewRef.current };
+      return;
+    }
+    if (e.button !== 0) return;
+    const p = toWorld(e.clientX, e.clientY);
+    capture(e);
+
+    if (tool !== "select") {
+      dragRef.current = { kind: "create", start: p, base: present, tool, id: newElementId() };
+      return;
+    }
+
+    const hit = hitTest(present, p, 4 / viewRef.current.zoom);
+    if (hit) {
+      if (e.shiftKey) {
+        setSelection((s) => (s.includes(hit) ? s.filter((x) => x !== hit) : [...s, hit]));
+        dragRef.current = null;
+        return;
+      }
+      const ids = selection.includes(hit) ? selection : [hit];
+      setSelection(ids);
+      dragRef.current = { kind: "move", start: p, base: present, ids, moved: false };
+    } else {
+      const additive = e.shiftKey;
+      if (!additive) setSelection([]);
+      dragRef.current = { kind: "marquee", start: p, additive, baseSelection: additive ? selection : [] };
+    }
+  };
+
+  const startResize = (e: PointerEvent, handle: Handle, id: string) => {
+    e.stopPropagation();
+    if (!present) return;
+    const el = present.elements[id];
+    if (!el || el.type === "connector") return;
+    capture(e);
+    dragRef.current = {
+      kind: "resize",
+      start: toWorld(e.clientX, e.clientY),
+      base: present,
+      id,
+      handle,
+      rect0: { x: el.x, y: el.y, w: el.w, h: el.h },
+    };
+  };
+
+  const startEndpoint = (e: PointerEvent, which: "from" | "to", id: string) => {
+    e.stopPropagation();
+    if (!present) return;
+    capture(e);
+    dragRef.current = { kind: "endpoint", base: present, id, which };
+  };
+
+  const onPointerMove = (e: PointerEvent<SVGSVGElement>) => {
+    const d = dragRef.current;
+    if (!d) return;
+    if (d.kind === "pan") {
+      setView({
+        ...d.view0,
+        x: d.view0.x + e.clientX - d.startClient[0],
+        y: d.view0.y + e.clientY - d.startClient[1],
+      });
+      return;
+    }
+    const p = toWorld(e.clientX, e.clientY);
+    const zoom = viewRef.current.zoom;
+    switch (d.kind) {
+      case "move": {
+        const dx = p[0] - d.start[0];
+        const dy = p[1] - d.start[1];
+        if (!d.moved && Math.hypot(dx, dy) * zoom < DRAG_THRESHOLD) return;
+        d.moved = true;
+        showDraft(moveElements(d.base, d.ids, dx, dy));
+        break;
+      }
+      case "resize":
+        showDraft(setBox(d.base, d.id, resizeRect(d.rect0, d.handle, p[0] - d.start[0], p[1] - d.start[1], MIN_SIZE)));
+        break;
+      case "endpoint":
+        showDraft(setConnectorEnd(d.base, d.id, d.which, p));
+        break;
+      case "create": {
+        if (Math.hypot(p[0] - d.start[0], p[1] - d.start[1]) * zoom < DRAG_THRESHOLD) return;
+        showDraft(buildCreated(d, p));
+        break;
+      }
+      case "marquee": {
+        const r = normalizeRect(d.start, p);
+        setMarquee(r);
+        const inside = elementsInRect(canvas!, r);
+        setSelection(d.additive ? [...new Set([...d.baseSelection, ...inside])] : inside);
+        break;
+      }
+    }
+  };
+
+  function makeElement(t: Tool, a: Point, b: Point) {
+    if (t === "line") return createConnector(a, b);
+    const rect = normalizeRect(a, b);
+    return t === "text" ? createText(rect) : createShape(t, rect);
+  }
+  function buildCreated(d: Extract<Drag, { kind: "create" }>, p: Point): Canvas {
+    const made = makeElement(d.tool, d.start, p);
+    return addElement(d.base, d.id, made.element);
+  }
+
+  const onPointerUp = (e: PointerEvent<SVGSVGElement>) => {
+    const d = dragRef.current;
+    dragRef.current = null;
+    if (svgRef.current?.hasPointerCapture(e.pointerId)) svgRef.current.releasePointerCapture(e.pointerId);
+    if (!d) return;
+    switch (d.kind) {
+      case "move":
+      case "resize":
+      case "endpoint": {
+        const next = draftRef.current;
+        showDraft(null);
+        if (next) commit(next);
+        break;
+      }
+      case "create": {
+        const next = draftRef.current;
+        showDraft(null);
+        if (next) {
+          commit(next);
+          setSelection([d.id]);
+          setTool("select");
+        } else if (d.tool !== "line") {
+          // A plain click places the element at its default size.
+          const size = DEFAULT_SIZES[d.tool];
+          const rect =
+            d.tool === "text"
+              ? { x: d.start[0], y: d.start[1], ...size }
+              : { x: d.start[0] - size.w / 2, y: d.start[1] - size.h / 2, ...size };
+          const made = d.tool === "text" ? createText(rect) : createShape(d.tool, rect);
+          commit(addElement(d.base, made.id, made.element));
+          setSelection([made.id]);
+          setTool("select");
+          if (d.tool === "text") beginEdit(made.id, true);
+        }
+        break;
+      }
+      case "marquee":
+        setMarquee(null);
+        break;
+    }
+  };
+
+  const onPointerCancel = () => {
+    dragRef.current = null;
+    showDraft(null);
+    setMarquee(null);
+  };
+
+  const onDoubleClick = (e: MouseEvent<SVGSVGElement>) => {
+    if (!present) return;
+    const id = hitTest(present, toWorld(e.clientX, e.clientY), 4 / viewRef.current.zoom);
+    if (id) beginEdit(id);
+  };
+
+  // ── Keyboard ───────────────────────────────────────────────────────────
+  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    e.stopPropagation();
+    const target = e.target as HTMLElement;
+    if (target.tagName === "TEXTAREA" || target.tagName === "INPUT" || target.tagName === "SELECT") return;
+    const mod = e.ctrlKey || e.metaKey;
+    const key = e.key;
+
+    if (mod && key.toLowerCase() === "z") {
+      e.preventDefault();
+      if (e.shiftKey) doRedo();
+      else doUndo();
+      return;
+    }
+    if (mod && key.toLowerCase() === "y") {
+      e.preventDefault();
+      doRedo();
+      return;
+    }
+    if (mod && key.toLowerCase() === "a" && present) {
+      e.preventDefault();
+      setSelection(present.order.slice());
+      return;
+    }
+    if (mod || e.altKey) return;
+
+    if (key === "Escape") {
+      if (confirmDiscard) setConfirmDiscard(false);
+      else if (tool !== "select") setTool("select");
+      else setSelection([]);
+      return;
+    }
+    if (key === " " && target.tagName !== "BUTTON") {
+      e.preventDefault();
+      spaceRef.current = true;
+      setSpaceDown(true);
+      return;
+    }
+    if ((key === "Delete" || key === "Backspace") && selection.length > 0) {
+      e.preventDefault();
+      apply((c) => deleteElements(c, selection));
+      setSelection([]);
+      return;
+    }
+    if (key.startsWith("Arrow") && selection.length > 0) {
+      e.preventDefault();
+      const step = e.shiftKey ? 10 : 1;
+      const dx = key === "ArrowLeft" ? -step : key === "ArrowRight" ? step : 0;
+      const dy = key === "ArrowUp" ? -step : key === "ArrowDown" ? step : 0;
+      apply((c) => moveElements(c, selection, dx, dy), `nudge:${selection.join()}`);
+      return;
+    }
+    const next = TOOL_KEYS[key.toLowerCase()];
+    if (next && !target.closest(".cv-confirm")) {
+      e.preventDefault();
+      setTool(next);
+    }
+  };
+
+  const onKeyUp = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === " ") {
+      spaceRef.current = false;
+      setSpaceDown(false);
+    }
+  };
+
+  // ── Panel actions ──────────────────────────────────────────────────────
+  const panelActions: PanelActions = {
+    style: (patch, key) => apply((c) => updateStyle(c, selection, patch), `style:${selection.join()}:${key}`),
+    text: (patch, key) => apply((c) => updateText(c, selection, patch), `text:${selection.join()}:${key}`),
+    arrows: (patch) => apply((c) => updateArrows(c, selection, patch)),
+    front: () => apply((c) => bringToFront(c, selection)),
+    back: () => apply((c) => sendToBack(c, selection)),
+    remove: () => {
+      apply((c) => deleteElements(c, selection));
+      setSelection([]);
+    },
+  };
+
+  // ── Save and close ─────────────────────────────────────────────────────
+  const dirty = !!hist && hist.present !== initialRef.current;
+
+  const done = async () => {
+    if (!hist) return;
+    if (editingRef.current) finishEdit(true);
+    const final = histRef.current!.present;
+    if (final === initialRef.current) {
+      onClose(false);
+      return;
+    }
+    setSaving(true);
+    setError(null);
+    try {
+      const uris = await collectImageUris(final, sessionId);
+      const svg = renderCanvasSvg(final, { resolveImage: (id) => uris.get(id) });
+      await putCanvas(sessionId, final, svg);
+      markDirty();
+      onClose(true);
+    } catch (e) {
+      setError(`Could not save the diagram. ${String(e)}`);
+      setSaving(false);
+    }
+  };
+
+  const cancel = () => {
+    if (dirty) setConfirmDiscard(true);
+    else onClose(false);
+  };
+
+  // ── Rendering ──────────────────────────────────────────────────────────
+  const displayCanvas = useMemo(() => {
+    if (!canvas) return null;
+    return editing ? updateText(canvas, [editing.id], { value: "" }) : canvas;
+  }, [canvas, editing]);
+
+  const nodes = useMemo(
+    () => (displayCanvas ? canvasNodes(displayCanvas, (id) => assetUrl(sessionId, id)) : []),
+    [displayCanvas, sessionId],
+  );
+
+  const selectedElements = canvas ? selection.map((id) => canvas.elements[id]).filter(Boolean) : [];
+  const z = view.zoom;
+  const single = selection.length === 1 && canvas ? canvas.elements[selection[0]] : undefined;
+  const selectionRect = canvas
+    ? unionRects(selectedElements.map((el) => elementBounds(canvas, el)))
+    : null;
+
+  const editingEl = editing && canvas ? canvas.elements[editing.id] : undefined;
+  const editBox =
+    editing && editingEl && (editingEl.type === "shape" || editingEl.type === "text") ? editingEl : null;
+
+  const cursor = spaceDown ? "grab" : tool !== "select" ? "crosshair" : "default";
+
+  return createPortal(
+    <div
+      ref={rootRef}
+      className="cv"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Diagram editor"
+      tabIndex={-1}
+      onKeyDown={onKeyDown}
+      onKeyUp={onKeyUp}
+      onPaste={onPaste}
+      onClick={(e) => e.stopPropagation()}
+      onDoubleClick={(e) => e.stopPropagation()}
+      onMouseDown={(e) => e.stopPropagation()}
+    >
+      <header className="cv-bar">
+        <button type="button" className="cv-btn" onClick={cancel}>
+          Cancel
+        </button>
+        <span className="cv-bar__title">Edit diagram</span>
+        <div className="cv-bar__group" role="group" aria-label="History">
+          <button type="button" className="cv-icon" aria-label="Undo" title="Undo (Ctrl+Z)" disabled={!hist || hist.past.length === 0} onClick={doUndo}>
+            <UndoIcon />
+          </button>
+          <button type="button" className="cv-icon" aria-label="Redo" title="Redo (Ctrl+Shift+Z)" disabled={!hist || hist.future.length === 0} onClick={doRedo}>
+            <RedoIcon />
+          </button>
+        </div>
+        <div className="cv-bar__group" role="group" aria-label="Zoom">
+          <button type="button" className="cv-icon" aria-label="Zoom out" title="Zoom out" onClick={() => zoomAt(1 / 1.25, stage.w / 2, stage.h / 2)}>
+            <ZoomOutIcon />
+          </button>
+          <span className="cv-bar__zoom" aria-live="off">
+            {Math.round(z * 100)}%
+          </span>
+          <button type="button" className="cv-icon" aria-label="Zoom in" title="Zoom in" onClick={() => zoomAt(1.25, stage.w / 2, stage.h / 2)}>
+            <ZoomInIcon />
+          </button>
+          <button type="button" className="cv-icon" aria-label="Fit to content" title="Fit to content" onClick={() => present && fitTo(present)}>
+            <FitIcon />
+          </button>
+        </div>
+        <span className="cv-bar__spacer" />
+        {error && (
+          <span className="cv-bar__error" role="alert">
+            {error}
+          </span>
+        )}
+        <button type="button" className="cv-btn cv-btn--primary" onClick={done} disabled={status !== "ready" || saving}>
+          {saving ? "Saving…" : "Done"}
+        </button>
+      </header>
+
+      <div className="cv-body">
+        <nav className="cv-rail" aria-label="Tools">
+          {TOOLS.map((t) => (
+            <button
+              key={t.tool}
+              type="button"
+              className="cv-icon cv-icon--tool"
+              aria-label={t.label}
+              aria-pressed={tool === t.tool}
+              title={`${t.label} (${t.key})`}
+              onClick={() => setTool(t.tool)}
+            >
+              {t.icon}
+            </button>
+          ))}
+          <span className="cv-rail__sep" role="separator" />
+          <button
+            type="button"
+            className="cv-icon cv-icon--tool"
+            aria-label="Image"
+            title="Insert image (or paste one)"
+            onClick={() => fileRef.current?.click()}
+          >
+            <ImageIcon />
+          </button>
+          <input
+            ref={fileRef}
+            type="file"
+            hidden
+            accept={IMAGE_TYPES.join(",")}
+            data-testid="cv-file"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              e.target.value = "";
+              if (file && isImageType(file.type)) void insertImage(file);
+              else if (file) setError("Use a PNG, JPEG, GIF, or WebP image.");
+            }}
+          />
+        </nav>
+
+        <div className="cv-stage" ref={stageRef} style={{ cursor }}>
+          {status === "loading" && <p className="cv-stage__msg">Loading diagram…</p>}
+          {status === "error" && <p className="cv-stage__msg">{error}</p>}
+          {displayCanvas && (
+            <svg
+              ref={svgRef}
+              className="cv-svg"
+              role="img"
+              aria-label="Diagram canvas"
+              onPointerDown={onPointerDown}
+              onPointerMove={onPointerMove}
+              onPointerUp={onPointerUp}
+              onPointerCancel={onPointerCancel}
+              onDoubleClick={onDoubleClick}
+            >
+              <defs>
+                <pattern id="cv-grid" width={24 * z} height={24 * z} x={view.x} y={view.y} patternUnits="userSpaceOnUse">
+                  <circle cx={12 * z} cy={12 * z} r={1} style={{ fill: "var(--line-strong)" }} />
+                </pattern>
+              </defs>
+              <rect width="100%" height="100%" fill={displayCanvas.background || "#ffffff"} />
+              {z >= 0.4 && <rect width="100%" height="100%" fill="url(#cv-grid)" />}
+              <g transform={`translate(${view.x} ${view.y}) scale(${z})`}>
+                <SvgTree nodes={nodes} />
+                <g className="cv-overlay">
+                  {selectedElements.map((el, i) =>
+                    el.type === "connector" ? (
+                      <polyline
+                        key={selection[i]}
+                        className="cv-selected-line"
+                        points={connectorPoints(canvas!, el).map((p) => p.join(",")).join(" ")}
+                        strokeWidth={(el.style?.strokeWidth ?? 2) + 6 / z}
+                      />
+                    ) : null,
+                  )}
+                  {selectionRect && selection.length > 0 && single?.type !== "connector" && !editing && (
+                    <rect
+                      className="cv-selection"
+                      x={selectionRect.x}
+                      y={selectionRect.y}
+                      width={selectionRect.w}
+                      height={selectionRect.h}
+                      strokeWidth={1.5 / z}
+                    />
+                  )}
+                  {single && single.type !== "connector" && !single.rotation && !editing &&
+                    (Object.entries(handlePoints(single)) as [Handle, Point][]).map(([h, pt]) => (
+                      <rect
+                        key={h}
+                        className="cv-handle"
+                        data-handle={h}
+                        x={pt[0] - 4 / z}
+                        y={pt[1] - 4 / z}
+                        width={8 / z}
+                        height={8 / z}
+                        strokeWidth={1.5 / z}
+                        style={{ cursor: RESIZE_CURSORS[h] }}
+                        onPointerDown={(e) => startResize(e, h, selection[0])}
+                      />
+                    ))}
+                  {single && single.type === "connector" &&
+                    (["from", "to"] as const).map((which) => {
+                      const pts = connectorPoints(canvas!, single);
+                      const pt = which === "from" ? pts[0] : pts[pts.length - 1];
+                      return (
+                        <circle
+                          key={which}
+                          className="cv-handle cv-handle--end"
+                          data-endpoint={which}
+                          cx={pt[0]}
+                          cy={pt[1]}
+                          r={5 / z}
+                          strokeWidth={1.5 / z}
+                          style={{ cursor: "move" }}
+                          onPointerDown={(e) => startEndpoint(e, which, selection[0])}
+                        />
+                      );
+                    })}
+                  {marquee && (
+                    <rect
+                      className="cv-marquee"
+                      x={marquee.x}
+                      y={marquee.y}
+                      width={marquee.w}
+                      height={marquee.h}
+                      strokeWidth={1 / z}
+                    />
+                  )}
+                </g>
+              </g>
+            </svg>
+          )}
+          {editing && editBox && (
+            <textarea
+              ref={editRef}
+              className="cv-edit"
+              aria-label="Element text"
+              value={editing.value}
+              spellCheck={false}
+              onChange={(e) => setEditing({ ...editing, value: e.target.value })}
+              onBlur={() => finishEdit(true)}
+              onKeyDown={(e) => {
+                e.stopPropagation();
+                if (e.key === "Escape") {
+                  e.preventDefault();
+                  finishEdit(false);
+                } else if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+                  e.preventDefault();
+                  finishEdit(true);
+                }
+              }}
+              style={editStyle(editBox, editing.value, view)}
+            />
+          )}
+        </div>
+
+        {canvas && <PropertiesPanel canvas={canvas} selection={selection} actions={panelActions} />}
+      </div>
+
+      {confirmDiscard && (
+        <div className="cv-scrim">
+          <div className="cv-confirm" role="alertdialog" aria-modal="true" aria-labelledby="cv-confirm-title" aria-describedby="cv-confirm-desc">
+            <h2 id="cv-confirm-title">Discard your changes?</h2>
+            <p id="cv-confirm-desc">The diagram will go back to how it was when you opened it.</p>
+            <div className="cv-confirm__actions">
+              <button type="button" className="cv-btn" autoFocus onClick={() => setConfirmDiscard(false)}>
+                Keep editing
+              </button>
+              <button type="button" className="cv-btn cv-btn--danger" onClick={() => onClose(false)}>
+                Discard changes
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>,
+    document.body,
+  );
+}
+
+function editStyle(
+  el: { x: number; y: number; w: number; h: number; text?: { fontSize: number; align: string }; type: string },
+  value: string,
+  view: View,
+): CSSProperties {
+  const fontSize = (el.text?.fontSize ?? 16) * view.zoom;
+  const lineHeight = fontSize * 1.25;
+  const lines = value.split("\n").length;
+  const pad = (el.type === "text" ? 2 : 8) * view.zoom;
+  const boxH = el.h * view.zoom;
+  const padTop = el.type === "text" ? pad : Math.max(pad / 2, (boxH - lines * lineHeight) / 2);
+  return {
+    left: el.x * view.zoom + view.x,
+    top: el.y * view.zoom + view.y,
+    width: el.w * view.zoom,
+    height: boxH,
+    fontSize,
+    lineHeight: `${lineHeight}px`,
+    textAlign: (el.text?.align ?? "center") as CSSProperties["textAlign"],
+    padding: `${padTop}px ${pad}px 0`,
+    fontFamily: FONT_FAMILY,
+  };
+}

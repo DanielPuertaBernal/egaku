@@ -1,0 +1,71 @@
+/* Diagram block in the document. */
+
+.diagram-block__frame {
+  position: relative;
+}
+
+.diagram-block img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 0 auto;
+}
+
+.diagram-block__empty {
+  display: grid;
+  place-items: center;
+  gap: 4px;
+  padding: 36px 24px;
+  border: 1.5px dashed var(--line-strong);
+  border-radius: var(--radius-control);
+  background: var(--desk);
+  color: var(--ink-muted);
+  font-family: var(--font-ui);
+  font-size: 14px;
+  text-align: center;
+}
+
+.diagram-block__empty strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.diagram-block__edit {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-control);
+  background: var(--sheet);
+  color: var(--ink);
+  font-family: var(--font-ui);
+  font-size: 13px;
+  cursor: pointer;
+  box-shadow: var(--shadow-popover);
+  opacity: 0;
+  transition: opacity 120ms;
+}
+
+.diagram-block:hover .diagram-block__edit,
+.diagram-block.block--selected .diagram-block__edit,
+.diagram-block__edit:focus-visible {
+  opacity: 1;
+}
+
+.diagram-block__edit:hover {
+  background: var(--ai-soft);
+  color: var(--ai);
+}
+
+.diagram-block__edit:focus-visible {
+  outline: 2px solid var(--ai);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .diagram-block__edit {
+    transition: none;
+  }
+}

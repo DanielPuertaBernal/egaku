@@ -1,0 +1,395 @@
+/* Canvas editor: a full-window overlay with a tool rail, a stage, and a panel. */
+
+.cv {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  background: var(--desk);
+  color: var(--ink);
+  font-family: var(--font-ui);
+  font-size: 14px;
+  outline: none;
+}
+
+:where(.cv) button,
+:where(.cv) input,
+:where(.cv) select,
+:where(.cv) textarea {
+  font: inherit;
+  color: inherit;
+}
+
+.cv :focus-visible {
+  outline: 2px solid var(--ai);
+  outline-offset: 2px;
+}
+
+/* ── Top bar ─────────────────────────────────────────────────────────── */
+
+.cv-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: var(--toolbar-height);
+  padding: 0 12px;
+  background: var(--sheet);
+  border-bottom: 1px solid var(--line);
+  flex: none;
+}
+
+.cv-bar__title {
+  font-weight: 600;
+  margin-right: 8px;
+}
+
+.cv-bar__group {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding-left: 12px;
+  border-left: 1px solid var(--line);
+}
+
+.cv-bar__zoom {
+  min-width: 44px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-muted);
+}
+
+.cv-bar__spacer {
+  flex: 1;
+}
+
+.cv-bar__error {
+  color: var(--danger);
+  max-width: 420px;
+  font-size: 13px;
+}
+
+/* ── Buttons ─────────────────────────────────────────────────────────── */
+
+.cv-btn {
+  height: 32px;
+  padding: 0 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-control);
+  background: var(--sheet);
+  cursor: pointer;
+}
+
+.cv-btn:hover:not(:disabled) {
+  background: var(--desk);
+}
+
+.cv-btn--primary {
+  background: var(--ai);
+  border-color: var(--ai);
+  color: #fff;
+  font-weight: 600;
+}
+
+.cv-btn--primary:hover:not(:disabled) {
+  background: #233f6a;
+}
+
+.cv-btn--danger {
+  color: var(--danger);
+  border-color: color-mix(in srgb, var(--danger) 45%, var(--line));
+}
+
+.cv-btn:disabled,
+.cv-icon:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.cv-icon {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  background: transparent;
+  cursor: pointer;
+}
+
+.cv-icon:hover:not(:disabled) {
+  background: var(--desk);
+}
+
+.cv-icon[aria-pressed="true"] {
+  background: var(--ai-soft);
+  border-color: color-mix(in srgb, var(--ai) 35%, transparent);
+  color: var(--ai);
+}
+
+/* ── Layout ──────────────────────────────────────────────────────────── */
+
+.cv-body {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr) 232px;
+}
+
+.cv-rail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 10px 0;
+  background: var(--sheet);
+  border-right: 1px solid var(--line);
+}
+
+.cv-icon--tool {
+  width: 36px;
+  height: 36px;
+}
+
+.cv-rail__sep {
+  width: 24px;
+  height: 1px;
+  margin: 6px 0;
+  background: var(--line);
+}
+
+.cv-stage {
+  position: relative;
+  overflow: hidden;
+  touch-action: none;
+}
+
+.cv-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.cv-stage__msg {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  color: var(--ink-muted);
+  pointer-events: none;
+}
+
+/* ── Selection overlay ───────────────────────────────────────────────── */
+
+.cv-selection {
+  fill: none;
+  stroke: var(--ai);
+  pointer-events: none;
+}
+
+.cv-selected-line {
+  fill: none;
+  stroke: var(--ai);
+  stroke-opacity: 0.22;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+
+.cv-handle {
+  fill: #fff;
+  stroke: var(--ai);
+}
+
+.cv-handle--end {
+  fill: var(--ai);
+  stroke: #fff;
+}
+
+.cv-marquee {
+  fill: var(--ai-soft);
+  fill-opacity: 0.5;
+  stroke: var(--ai);
+  pointer-events: none;
+}
+
+.cv-edit {
+  position: absolute;
+  box-sizing: border-box;
+  margin: 0;
+  border: 1.5px solid var(--ai);
+  background: transparent;
+  resize: none;
+  overflow: hidden;
+  outline: none;
+  color: #1c2430;
+}
+
+/* ── Panel ───────────────────────────────────────────────────────────── */
+
+.cv-panel {
+  padding: 16px;
+  background: var(--sheet);
+  border-left: 1px solid var(--line);
+  overflow-y: auto;
+}
+
+.cv-panel__title {
+  margin: 0 0 14px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.cv-panel__hint {
+  margin: 0;
+  color: var(--ink-muted);
+  line-height: 1.45;
+}
+
+.cv-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 16px;
+}
+
+.cv-field > label,
+.cv-field > span,
+.cv-field--pair label {
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+
+.cv-field__row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.cv-field input[type="color"] {
+  width: 44px;
+  height: 32px;
+  padding: 2px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-control);
+  background: var(--sheet);
+  cursor: pointer;
+}
+
+.cv-field input[type="color"]:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.cv-field input[type="number"],
+.cv-field select {
+  height: 32px;
+  padding: 0 8px;
+  width: 100%;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-control);
+  background: var(--sheet);
+}
+
+.cv-field--pair {
+  flex-direction: row;
+  gap: 8px;
+}
+
+.cv-field--pair > div {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.cv-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px !important;
+  color: var(--ink) !important;
+}
+
+.cv-seg {
+  display: inline-flex;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-control);
+  overflow: hidden;
+  align-self: flex-start;
+}
+
+.cv-seg__btn {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  background: var(--sheet);
+  cursor: pointer;
+}
+
+.cv-seg__btn + .cv-seg__btn {
+  border-left: 1px solid var(--line);
+}
+
+.cv-seg__btn[aria-pressed="true"] {
+  background: var(--ai-soft);
+  color: var(--ai);
+}
+
+.cv-seg__btn:focus-visible {
+  outline-offset: -2px;
+}
+
+/* ── Discard confirmation ────────────────────────────────────────────── */
+
+.cv-scrim {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgb(28 36 48 / 35%);
+}
+
+.cv-confirm {
+  width: min(380px, calc(100vw - 32px));
+  padding: 20px;
+  background: var(--sheet);
+  border-radius: var(--radius-control);
+  box-shadow: var(--shadow-popover);
+}
+
+.cv-confirm h2 {
+  margin: 0 0 6px;
+  font-size: 16px;
+}
+
+.cv-confirm p {
+  margin: 0 0 18px;
+  color: var(--ink-muted);
+}
+
+.cv-confirm__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.cv-field__row--even {
+  display: grid;
+  grid-template-columns: 1fr;
+}
+
+.cv-field__row--even .cv-btn {
+  padding: 0 8px;
+}
