@@ -7,7 +7,9 @@ export function renderChartSvg(attrs: ChartAttrs, size = { width: 720, height: 4
   const chart = echarts.init(null, null, { renderer: "svg", ssr: true, width: size.width, height: size.height });
   try {
     chart.setOption(buildChartOption(attrs));
-    const svg = chart.renderToSVGString();
+    // ECharts writes font-family:"IBM Plex Sans" inside double-quoted style
+    // attributes, which is invalid XML; single quotes keep the file well-formed.
+    const svg = chart.renderToSVGString().replace(/font-family:\s*"([^"]*)"/g, "font-family:'$1'");
     return svg.includes("xmlns=") ? svg : svg.replace("<svg", '<svg xmlns="http://www.w3.org/2000/svg"');
   } finally {
     chart.dispose();
