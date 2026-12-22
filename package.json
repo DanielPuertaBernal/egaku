@@ -26,9 +26,12 @@
     "jspdf": "^4.2.1",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
+    "svg2pdf.js": "^2.10.0",
     "ulid": "^3.0.2"
   },
   "devDependencies": {
+    "@fontsource/ibm-plex-mono": "^5.3.2",
+    "@fontsource/source-serif-4": "^5.3.2",
     "@tauri-apps/cli": "^2",
     "@types/react": "^19.1.8",
     "@types/react-dom": "^19.1.6",

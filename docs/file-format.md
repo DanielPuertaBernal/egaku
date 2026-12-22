@@ -22,7 +22,9 @@ Rules:
 
 - JSON entries are deflate-compressed; images in `assets/` are stored uncompressed because they are already compressed.
 - Saving writes to a temporary file in the same folder and then renames it over the original, so a crash never leaves a half-written document.
-- Assets that no block or canvas references are dropped on save.
+- Canvases and previews whose diagram block is no longer in the document are dropped on save.
+- Assets that no block or kept canvas references are dropped on save.
+- On open, entries are limited to 64 MiB each and 1 GiB in total once decompressed, so a damaged or hostile file cannot exhaust memory.
 - Readers keep unknown fields, so an older Egaku does not delete data written by a newer one.
 
 ## manifest.json
@@ -127,6 +129,12 @@ Each canvas has its own undo history because it is edited in its own view.
 
 Element types are `shape`, `image`, `text`, and `connector`. `order` is the z-order, from back to front.
 
+Any element may carry `"groupId": "grp_<ulid>"`. Elements with the same `groupId` are selected, moved, and copied together. Groups do not nest in v2.
+
+`rotation` is in degrees, clockwise, around the element's center.
+
+The shape keys of each library are listed in [shapes.md](shapes.md).
+
 ### Designed for v2 from day one
 
 - **Shape libraries.** `shape` is a library-qualified key: `basic.rect`, `basic.ellipse`, `basic.diamond`, later `flow.decision`, `uml.class`, and so on. A shape the app does not recognize renders as a labeled placeholder box, and its data is kept.
@@ -152,6 +160,6 @@ The Rust core keeps each open document in memory as a session. The UI talks to i
 
 Read-only sessions reject every change. Assets stay in memory until the session closes, so undoing the removal of an image still works after a save; only the file on disk drops unreferenced assets.
 
-## Out of scope for v1
+## Out of scope
 
-Element groups, layers, comments, and version history inside the file.
+Nested groups, layers, comments, and version history inside the file.

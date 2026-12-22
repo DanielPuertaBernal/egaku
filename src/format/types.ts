@@ -78,7 +78,13 @@ export interface Box {
   y: number;
   w: number;
   h: number;
+  /** Degrees, clockwise, around the center. */
   rotation: number;
+}
+
+/** Elements with the same `groupId` are selected, moved and copied together. */
+export interface Groupable {
+  groupId?: string;
 }
 
 export interface Stroke {
@@ -92,7 +98,7 @@ export interface TextContent {
   align: "left" | "center" | "right";
 }
 
-export interface ShapeElement extends Box {
+export interface ShapeElement extends Box, Groupable {
   type: "shape";
   /** Library-qualified key, e.g. `basic.rect`, `basic.ellipse`, `basic.diamond`. */
   shape: string;
@@ -100,12 +106,12 @@ export interface ShapeElement extends Box {
   text?: TextContent;
 }
 
-export interface ImageElement extends Box {
+export interface ImageElement extends Box, Groupable {
   type: "image";
   assetId: string;
 }
 
-export interface TextElement extends Box {
+export interface TextElement extends Box, Groupable {
   type: "text";
   text: TextContent;
 }
@@ -117,7 +123,7 @@ export type ConnectorEnd =
 
 export type ArrowHead = "none" | "arrow" | "triangle" | "circle";
 
-export interface ConnectorElement {
+export interface ConnectorElement extends Groupable {
   type: "connector";
   from: ConnectorEnd;
   to: ConnectorEnd;
