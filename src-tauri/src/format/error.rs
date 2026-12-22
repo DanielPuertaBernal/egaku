@@ -17,6 +17,8 @@ pub enum FormatError {
     UnsupportedVersion(u64),
     #[error("unsupported image type; use PNG, JPEG, GIF, or WebP")]
     UnsupportedImage,
+    #[error("{0} is too large to open; the file may be damaged")]
+    TooLarge(String),
     #[error("invalid id: {0}")]
     InvalidId(String),
 }

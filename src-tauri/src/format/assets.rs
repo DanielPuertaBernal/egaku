@@ -39,24 +39,30 @@ fn sniff_image_extension(bytes: &[u8]) -> Option<&'static str> {
     }
 }
 
-/// Asset ids used by `image` nodes anywhere in a TipTap document.
-pub(crate) fn collect_document_assets(node: &Value, found: &mut BTreeSet<String>) {
+/// Values of `attrs.<attr>` on every `node_type` node anywhere in a TipTap
+/// document, for example the asset ids of `image` nodes.
+pub(crate) fn collect_node_attrs(
+    node: &Value,
+    node_type: &str,
+    attr: &str,
+    found: &mut BTreeSet<String>,
+) {
     match node {
         Value::Object(map) => {
-            if map.get("type").and_then(Value::as_str) == Some("image")
-                && let Some(id) = map
+            if map.get("type").and_then(Value::as_str) == Some(node_type)
+                && let Some(value) = map
                     .get("attrs")
-                    .and_then(|attrs| attrs.get("assetId"))
+                    .and_then(|attrs| attrs.get(attr))
                     .and_then(Value::as_str)
             {
-                found.insert(id.to_owned());
+                found.insert(value.to_owned());
             }
             map.values()
-                .for_each(|child| collect_document_assets(child, found));
+                .for_each(|child| collect_node_attrs(child, node_type, attr, found));
         }
         Value::Array(items) => items
             .iter()
-            .for_each(|child| collect_document_assets(child, found)),
+            .for_each(|child| collect_node_attrs(child, node_type, attr, found)),
         _ => {}
     }
 }

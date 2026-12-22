@@ -6,7 +6,7 @@ mod error;
 mod package;
 
 pub use assets::asset_id;
-pub use container::{Opened, is_valid_block_id, read, write};
+pub use container::{Opened, ReadLimits, is_valid_block_id, read, read_with_limits, write};
 pub use error::FormatError;
 pub use package::{Manifest, Package};
 

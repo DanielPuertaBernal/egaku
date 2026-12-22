@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
-use super::assets::{asset_id, collect_canvas_assets, collect_document_assets};
+use super::assets::{asset_id, collect_canvas_assets, collect_node_attrs};
 use super::{CURRENT_VERSION, FORMAT_NAME, FormatError};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -67,13 +67,24 @@ impl Package {
         Ok(id)
     }
 
-    /// Asset ids referenced by the document or any canvas.
+    /// Ids of the diagram blocks in the document. Canvases and previews of
+    /// other ids belong to deleted blocks.
+    pub fn referenced_diagrams(&self) -> BTreeSet<String> {
+        let mut found = BTreeSet::new();
+        collect_node_attrs(&self.document, "diagram", "id", &mut found);
+        found
+    }
+
+    /// Asset ids referenced by the document or by the canvas of a diagram
+    /// block that is still in the document.
     pub fn referenced_assets(&self) -> BTreeSet<String> {
         let mut found = BTreeSet::new();
-        collect_document_assets(&self.document, &mut found);
+        collect_node_attrs(&self.document, "image", "assetId", &mut found);
+        let diagrams = self.referenced_diagrams();
         self.canvases
-            .values()
-            .for_each(|canvas| collect_canvas_assets(canvas, &mut found));
+            .iter()
+            .filter(|(id, _)| diagrams.contains(*id))
+            .for_each(|(_, canvas)| collect_canvas_assets(canvas, &mut found));
         found
     }
 

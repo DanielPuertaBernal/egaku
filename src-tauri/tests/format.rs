@@ -163,7 +163,7 @@ fn unreferenced_assets_are_dropped_on_save() {
     let used_in_doc = package.add_asset(PNG).unwrap();
     let used_in_canvas = package.add_asset(JPEG).unwrap();
     let orphan = package.add_asset(b"GIF89aorphan").unwrap();
-    package.document = doc_with(vec![image_block(&used_in_doc)]);
+    package.document = doc_with(vec![image_block(&used_in_doc), diagram_block("dgm_01")]);
     package.canvases.insert(
         "dgm_01".into(),
         canvas_with_image("dgm_01", &used_in_canvas),
@@ -190,7 +190,8 @@ fn unknown_fields_survive_a_read_write_cycle() {
         "futureField": { "keep": true }
     });
     let document = json!({ "type": "doc", "content": [
-        { "type": "chart", "attrs": { "id": "cht_01", "kind": "bar", "newAttr": 7 } }
+        { "type": "chart", "attrs": { "id": "cht_01", "kind": "bar", "newAttr": 7 } },
+        { "type": "diagram", "attrs": { "id": "dgm_01" } }
     ]});
     let canvas =
         json!({ "version": 1, "id": "dgm_01", "elements": {}, "order": [], "layers": ["x"] });
@@ -304,4 +305,86 @@ fn a_failed_save_leaves_the_original_file_untouched() {
     assert!(matches!(err, FormatError::InvalidId(id) if id == "../escape"));
     assert_eq!(std::fs::read(&path).unwrap(), before);
     assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+}
+
+fn diagram_block(id: &str) -> Value {
+    json!({ "type": "diagram", "attrs": { "id": id, "width": null } })
+}
+
+#[test]
+fn canvases_of_deleted_diagram_blocks_are_dropped_on_save() {
+    let dir = scratch();
+    let path = dir.path().join("notes.egaku");
+    let mut package = Package::new("t", "0.1.0");
+    let kept_image = package.add_asset(PNG).unwrap();
+    let orphan_image = package.add_asset(JPEG).unwrap();
+    package.document = doc_with(vec![
+        json!({ "type": "blockquote", "content": [diagram_block("dgm_kept")] }),
+    ]);
+    package.canvases.insert(
+        "dgm_kept".into(),
+        canvas_with_image("dgm_kept", &kept_image),
+    );
+    package.canvases.insert(
+        "dgm_gone".into(),
+        canvas_with_image("dgm_gone", &orphan_image),
+    );
+    package.previews.insert("dgm_kept".into(), "<svg/>".into());
+    package.previews.insert("dgm_gone".into(), "<svg/>".into());
+
+    format::write(&path, &package).unwrap();
+
+    let names = entry_names(&path);
+    assert!(names.contains("canvases/dgm_kept.json"));
+    assert!(names.contains("previews/dgm_kept.svg"));
+    assert!(!names.contains("canvases/dgm_gone.json"));
+    assert!(!names.contains("previews/dgm_gone.svg"));
+    assert!(names.contains(&format!("assets/{kept_image}")));
+    assert!(!names.contains(&format!("assets/{orphan_image}")));
+    // The in-memory package is untouched, so undo after a save still finds them.
+    assert!(package.canvases.contains_key("dgm_gone"));
+    assert!(package.assets.contains_key(&orphan_image));
+}
+
+#[test]
+fn opening_rejects_entries_larger_than_the_limits() {
+    let dir = scratch();
+    let path = dir.path().join("big.egaku");
+    let manifest = json!({ "format": "egaku", "version": 1 }).to_string();
+    let big = vec![b' '; 4096];
+    let mut document = br#"{"type":"doc","content":[]}"#.to_vec();
+    document.extend_from_slice(&big);
+    write_raw_zip(
+        &path,
+        &[
+            ("manifest.json", manifest.as_bytes()),
+            ("document.json", &document),
+        ],
+    );
+    assert!(format::read(&path).is_ok());
+
+    let per_entry = format::ReadLimits {
+        max_entry: 1024,
+        max_total: 1 << 20,
+    };
+    assert!(matches!(
+        format::read_with_limits(&path, per_entry).unwrap_err(),
+        FormatError::TooLarge(name) if name == "document.json"
+    ));
+
+    let total = format::ReadLimits {
+        max_entry: 1 << 20,
+        max_total: 2048,
+    };
+    assert!(matches!(
+        format::read_with_limits(&path, total).unwrap_err(),
+        FormatError::TooLarge(_)
+    ));
+}
+
+#[test]
+fn the_default_limits_are_64_mib_per_entry_and_1_gib_in_total() {
+    let limits = format::ReadLimits::default();
+    assert_eq!(limits.max_entry, 64 * 1024 * 1024);
+    assert_eq!(limits.max_total, 1024 * 1024 * 1024);
 }
