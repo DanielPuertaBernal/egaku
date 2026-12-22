@@ -1,51 +1,170 @@
-import { useState } from "react";
-import reactLogo from "./assets/react.svg";
-import { invoke } from "@tauri-apps/api/core";
-import "./App.css";
+import type { Editor } from "@tiptap/core";
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 
-function App() {
-  const [greetMsg, setGreetMsg] = useState("");
-  const [name, setName] = useState("");
+import { displayName } from "./app/paths";
+import { SessionContext, type SessionInfo } from "./app/session";
+import { Toolbar } from "./app/Toolbar";
+import { useDocument } from "./app/useDocument";
+import { DocumentEditor } from "./editor/DocumentEditor";
+import { insertBlock } from "./editor/insertBlock";
+import { addAsset } from "./format/api";
+import { exportMarkdown, exportPdf, exportPng, type ExportContext } from "./export";
+import "./styles/app.css";
 
-  async function greet() {
-    // Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
-    setGreetMsg(await invoke("greet", { name }));
-  }
+const EXPORTERS = { markdown: exportMarkdown, pdf: exportPdf, png: exportPng };
+
+export default function App() {
+  const doc = useDocument();
+  const { opened, dirty, notice, setNotice } = doc;
+  const [editor, setEditorState] = useState<Editor | null>(null);
+  const sheetRef = useRef<HTMLDivElement>(null);
+  const imageInput = useRef<HTMLInputElement>(null);
+  const name = opened ? displayName(opened.path, opened.manifest.title) : "";
+
+  const onEditor = useCallback(
+    (next: Editor | null) => {
+      doc.setEditor(next);
+      setEditorState(next);
+    },
+    [doc.setEditor],
+  );
+
+  const session = useMemo<SessionInfo | null>(
+    () => opened && { sessionId: opened.sessionId, readOnly: opened.readOnly, markDirty: doc.markDirty },
+    [opened?.sessionId, opened?.readOnly, doc.markDirty],
+  );
+
+  const runExport = useCallback(
+    async (kind: keyof typeof EXPORTERS) => {
+      if (!opened || !editor || !sheetRef.current) return;
+      const context: ExportContext = {
+        sessionId: opened.sessionId,
+        title: name,
+        document: editor.getJSON(),
+        sheet: sheetRef.current,
+      };
+      try {
+        const path = await EXPORTERS[kind](context);
+        if (path) setNotice({ kind: "info", text: `Exported to ${path}` });
+      } catch (error) {
+        setNotice({ kind: "error", text: `Could not export: ${String(error)}` });
+      }
+    },
+    [opened, editor, name, setNotice],
+  );
+
+  // Window title: document name, with a dot while there are unsaved changes.
+  useEffect(() => {
+    if (!opened) return;
+    getCurrentWindow()
+      .setTitle(`${dirty ? "• " : ""}${name} - Egaku`)
+      .catch(() => undefined);
+  }, [opened, name, dirty]);
+
+  // Ask before closing the window with unsaved changes.
+  const confirmDiscard = useRef(doc.confirmDiscard);
+  confirmDiscard.current = doc.confirmDiscard;
+  useEffect(() => {
+    const window = getCurrentWindow();
+    const unlisten = window.onCloseRequested(async (event) => {
+      event.preventDefault();
+      if (await confirmDiscard.current()) await window.destroy();
+    });
+    return () => {
+      void unlisten.then((stop) => stop());
+    };
+  }, []);
+
+  // Keyboard shortcuts for the document lifecycle.
+  const actions = useRef(doc);
+  actions.current = doc;
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
+      const key = event.key.toLowerCase();
+      const action =
+        key === "n" ? actions.current.createNew
+        : key === "o" ? actions.current.openFile
+        : key === "s" && event.shiftKey ? actions.current.saveAs
+        : key === "s" ? actions.current.saveCurrent
+        : null;
+      if (!action) return;
+      event.preventDefault();
+      void action();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  // Clear informational notices after a while; errors stay until dismissed.
+  useEffect(() => {
+    if (notice?.kind !== "info") return;
+    const timer = setTimeout(() => setNotice(null), 5000);
+    return () => clearTimeout(timer);
+  }, [notice, setNotice]);
+
+  const insertImageFromFile = async (event: ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(event.target.files ?? []);
+    event.target.value = "";
+    if (!opened || !editor) return;
+    for (const file of files) {
+      try {
+        const assetId = await addAsset(opened.sessionId, file);
+        insertBlock(editor, { type: "image", attrs: { assetId, alt: "", width: null } });
+      } catch (error) {
+        setNotice({ kind: "error", text: `Could not add ${file.name}: ${String(error)}` });
+      }
+    }
+  };
 
   return (
-    <main className="container">
-      <h1>Welcome to Tauri + React</h1>
-
-      <div className="row">
-        <a href="https://vite.dev" target="_blank">
-          <img src="/vite.svg" className="logo vite" alt="Vite logo" />
-        </a>
-        <a href="https://tauri.app" target="_blank">
-          <img src="/tauri.svg" className="logo tauri" alt="Tauri logo" />
-        </a>
-        <a href="https://react.dev" target="_blank">
-          <img src={reactLogo} className="logo react" alt="React logo" />
-        </a>
-      </div>
-      <p>Click on the Tauri, Vite, and React logos to learn more.</p>
-
-      <form
-        className="row"
-        onSubmit={(e) => {
-          e.preventDefault();
-          greet();
-        }}
-      >
-        <input
-          id="greet-input"
-          onChange={(e) => setName(e.currentTarget.value)}
-          placeholder="Enter a name..."
-        />
-        <button type="submit">Greet</button>
-      </form>
-      <p>{greetMsg}</p>
-    </main>
+    <div className="app">
+      <Toolbar
+        editor={editor}
+        name={name}
+        dirty={dirty}
+        readOnly={!!opened?.readOnly}
+        onNew={doc.createNew}
+        onOpen={doc.openFile}
+        onSave={doc.saveCurrent}
+        onInsertImage={() => imageInput.current?.click()}
+        onExport={runExport}
+      />
+      <input
+        ref={imageInput}
+        type="file"
+        accept="image/png,image/jpeg,image/gif,image/webp"
+        multiple
+        hidden
+        onChange={insertImageFromFile}
+      />
+      <main className="desk">
+        {opened?.readOnly && (
+          <p className="banner">This document was made with a newer version of Egaku. You can read and export it, but not change it.</p>
+        )}
+        <div className="sheet" ref={sheetRef}>
+          {opened && session && (
+            <SessionContext.Provider value={session}>
+              <DocumentEditor
+                key={opened.sessionId}
+                opened={opened}
+                onEditor={onEditor}
+                onChange={doc.markDirty}
+                onError={(text) => setNotice({ kind: "error", text })}
+              />
+            </SessionContext.Provider>
+          )}
+        </div>
+      </main>
+      {notice && (
+        <div className={`notice notice--${notice.kind}`} role={notice.kind === "error" ? "alert" : "status"}>
+          <span>{notice.text}</span>
+          <button type="button" onClick={() => setNotice(null)}>
+            Dismiss
+          </button>
+        </div>
+      )}
+    </div>
   );
 }
-
-export default App;

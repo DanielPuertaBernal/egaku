@@ -1,0 +1,80 @@
+import { Node, mergeAttributes } from "@tiptap/core";
+import {
+  NodeViewWrapper,
+  ReactNodeViewRenderer,
+  type ReactNodeViewProps,
+} from "@tiptap/react";
+import { useState } from "react";
+
+import { useSession } from "../../app/session";
+import { assetUrl } from "../../format/api";
+import type { ImageAttrs } from "../../format/types";
+
+declare module "@tiptap/core" {
+  interface Commands<ReturnType> {
+    imageBlock: {
+      insertImage: (attrs: Pick<ImageAttrs, "assetId"> & Partial<ImageAttrs>) => ReturnType;
+    };
+  }
+}
+
+/** `image` node of docs/file-format.md: an image stored in the document's assets. */
+export const ImageBlock = Node.create({
+  name: "image",
+  group: "block",
+  atom: true,
+  draggable: true,
+
+  addAttributes() {
+    return {
+      assetId: { default: null },
+      alt: { default: "" },
+      width: { default: null },
+    };
+  },
+
+  parseHTML() {
+    return [{ tag: "img[data-asset-id]", getAttrs: (el) => ({ assetId: el.getAttribute("data-asset-id") }) }];
+  },
+
+  renderHTML({ HTMLAttributes }) {
+    return ["img", mergeAttributes({ "data-asset-id": HTMLAttributes.assetId, alt: HTMLAttributes.alt })];
+  },
+
+  addCommands() {
+    return {
+      insertImage:
+        (attrs) =>
+        ({ commands }) =>
+          commands.insertContent({ type: this.name, attrs: { alt: "", width: null, ...attrs } }),
+    };
+  },
+
+  addNodeView() {
+    return ReactNodeViewRenderer(ImageView);
+  },
+});
+
+function ImageView({ node, selected }: ReactNodeViewProps) {
+  const { sessionId } = useSession();
+  const attrs = node.attrs as ImageAttrs;
+  const [failed, setFailed] = useState(false);
+
+  return (
+    <NodeViewWrapper className={`block image-block${selected ? " block--selected" : ""}`} data-drag-handle>
+      <div className="block__frame">
+        {failed || !attrs.assetId ? (
+          <div className="image-block__missing">This image is missing from the document.</div>
+        ) : (
+          <img
+            src={assetUrl(sessionId, attrs.assetId)}
+            alt={attrs.alt}
+            style={attrs.width ? { width: attrs.width } : undefined}
+            draggable={false}
+            onError={() => setFailed(true)}
+          />
+        )}
+      </div>
+    </NodeViewWrapper>
+  );
+}
