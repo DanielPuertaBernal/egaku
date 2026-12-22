@@ -1,0 +1,193 @@
+import { useRef, type ClipboardEvent, type KeyboardEvent } from "react";
+
+import type { ChartAttrs, ChartKind, ChartTable } from "../../format/types";
+import { applyGrid, parseClipboard } from "./clipboard";
+import { addColumn, addRow, removeColumn, removeRow, setCell, setHeader } from "./table";
+
+const KINDS: { value: ChartKind; label: string }[] = [
+  { value: "bar", label: "Bar" },
+  { value: "line", label: "Line" },
+  { value: "area", label: "Area" },
+  { value: "pie", label: "Pie" },
+  { value: "scatter", label: "Scatter" },
+];
+
+interface Props {
+  attrs: ChartAttrs;
+  onChange(patch: Partial<ChartAttrs>): void;
+}
+
+const show = (cell: string | number | null) => (cell === null ? "" : String(cell));
+
+export function DataEditor({ attrs, onChange }: Props) {
+  const root = useRef<HTMLDivElement>(null);
+  const { table } = attrs;
+  const setTable = (next: ChartTable) => {
+    if (next !== table) onChange({ table: next });
+  };
+
+  /** Moves focus to the cell at matrix position (row, col), where row 0 is the header. */
+  const focusCell = (row: number, col: number) => {
+    const el = root.current?.querySelector<HTMLInputElement>(`input[data-r="${row}"][data-c="${col}"]`);
+    el?.focus();
+    el?.select();
+  };
+
+  const commit = (row: number, col: number, text: string) => {
+    if (row === 0) {
+      if (text !== table.columns[col]) setTable(setHeader(table, col, text));
+    } else if (text !== show(table.rows[row - 1][col])) {
+      setTable(setCell(table, row - 1, col, text));
+    }
+  };
+
+  const onKeyDown = (e: KeyboardEvent<HTMLInputElement>, row: number, col: number) => {
+    const input = e.currentTarget;
+    const atStart = input.selectionStart === 0 && input.selectionEnd === 0;
+    const atEnd = input.selectionStart === input.value.length && input.selectionEnd === input.value.length;
+    const lastRow = table.rows.length;
+    const lastCol = table.columns.length - 1;
+    let target: [number, number] | null = null;
+    if (e.key === "Enter") target = [Math.min(row + (e.shiftKey ? -1 : 1), lastRow), col];
+    else if (e.key === "ArrowDown") target = [Math.min(row + 1, lastRow), col];
+    else if (e.key === "ArrowUp") target = [Math.max(row - 1, 0), col];
+    else if (e.key === "ArrowLeft" && atStart && col > 0) target = [row, col - 1];
+    else if (e.key === "ArrowRight" && atEnd && col < lastCol) target = [row, col + 1];
+    else if (e.key === "Escape") input.blur();
+    if (target) {
+      e.preventDefault();
+      commit(row, col, input.value);
+      focusCell(target[0], target[1]);
+    }
+  };
+
+  const onPaste = (e: ClipboardEvent<HTMLInputElement>, row: number, col: number) => {
+    const grid = parseClipboard(e.clipboardData.getData("text/plain"));
+    if (grid.length === 0 || (grid.length === 1 && grid[0].length === 1)) return;
+    e.preventDefault();
+    setTable(applyGrid(table, row, col, grid));
+  };
+
+  const cell = (row: number, col: number, value: string, label: string) => (
+    <input
+      key={`${row}:${col}:${value}`}
+      className="chart-editor__cell"
+      data-r={row}
+      data-c={col}
+      defaultValue={value}
+      aria-label={label}
+      spellCheck={false}
+      onBlur={(e) => commit(row, col, e.currentTarget.value)}
+      onKeyDown={(e) => onKeyDown(e, row, col)}
+      onPaste={(e) => onPaste(e, row, col)}
+      onFocus={(e) => e.currentTarget.select()}
+    />
+  );
+
+  const stackable = attrs.kind === "bar" || attrs.kind === "line" || attrs.kind === "area";
+
+  return (
+    <div className="chart-editor" data-chart-editor data-export-ignore contentEditable={false} ref={root}>
+      <div className="chart-editor__row">
+        <label className="chart-editor__field">
+          <span>Chart type</span>
+          <select value={attrs.kind} onChange={(e) => onChange({ kind: e.target.value as ChartKind })}>
+            {KINDS.map((k) => (
+              <option key={k.value} value={k.value}>
+                {k.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="chart-editor__field chart-editor__field--grow">
+          <span>Title</span>
+          <input
+            type="text"
+            key={attrs.title}
+            defaultValue={attrs.title}
+            placeholder="No title"
+            onBlur={(e) => e.target.value !== attrs.title && onChange({ title: e.target.value })}
+            onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+          />
+        </label>
+        <label className="chart-editor__check">
+          <input
+            type="checkbox"
+            checked={attrs.options.stacked}
+            disabled={!stackable}
+            onChange={(e) => onChange({ options: { ...attrs.options, stacked: e.target.checked } })}
+          />
+          Stacked
+        </label>
+        <label className="chart-editor__check">
+          <input
+            type="checkbox"
+            checked={attrs.options.legend}
+            onChange={(e) => onChange({ options: { ...attrs.options, legend: e.target.checked } })}
+          />
+          Legend
+        </label>
+      </div>
+
+      <div className="chart-editor__scroll">
+        <table className="chart-editor__table">
+          <thead>
+            <tr>
+              {table.columns.map((name, c) => (
+                <th key={c} scope="col">
+                  <div className="chart-editor__head">
+                    {cell(0, c, name, c === 0 ? "Category column name" : `Series ${c} name`)}
+                    {c > 0 && (
+                      <button
+                        type="button"
+                        className="chart-editor__icon"
+                        aria-label={`Remove column ${name || c}`}
+                        title="Remove column"
+                        disabled={table.columns.length <= 2}
+                        onClick={() => setTable(removeColumn(table, c))}
+                      >
+                        ×
+                      </button>
+                    )}
+                  </div>
+                </th>
+              ))}
+              <th className="chart-editor__gutter" aria-hidden="true" />
+            </tr>
+          </thead>
+          <tbody>
+            {table.rows.map((r, i) => (
+              <tr key={i}>
+                {table.columns.map((_, c) => (
+                  <td key={c}>{cell(i + 1, c, show(r[c] ?? null), `Row ${i + 1}, ${table.columns[c] || `column ${c + 1}`}`)}</td>
+                ))}
+                <td className="chart-editor__gutter">
+                  <button
+                    type="button"
+                    className="chart-editor__icon"
+                    aria-label={`Remove row ${i + 1}`}
+                    title="Remove row"
+                    disabled={table.rows.length <= 1}
+                    onClick={() => setTable(removeRow(table, i))}
+                  >
+                    ×
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      <div className="chart-editor__row">
+        <button type="button" className="chart-editor__button" onClick={() => setTable(addRow(table))}>
+          Add row
+        </button>
+        <button type="button" className="chart-editor__button" onClick={() => setTable(addColumn(table))}>
+          Add column
+        </button>
+        <span className="chart-editor__hint">Paste cells from a spreadsheet into any cell.</span>
+      </div>
+    </div>
+  );
+}

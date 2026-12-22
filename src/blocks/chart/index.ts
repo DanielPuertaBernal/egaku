@@ -1,8 +1,12 @@
-// Contract for the chart block (task T3). The app and the exports import only these names.
+// Contract for the chart block. The app and the exports import only these names.
 import { Node } from "@tiptap/core";
+import { ReactNodeViewRenderer } from "@tiptap/react";
 import { ulid } from "ulid";
 
 import type { ChartAttrs } from "../../format/types";
+import { ChartView } from "./ChartView";
+
+export { renderChartSvg } from "./render";
 
 /** Attributes for a newly inserted chart block, with sample data to edit. */
 export function createChartAttrs(): ChartAttrs {
@@ -22,17 +26,13 @@ export function createChartAttrs(): ChartAttrs {
   };
 }
 
-/** Renders a chart to a standalone SVG string, for exports. Placeholder until T3 lands. */
-export function renderChartSvg(attrs: ChartAttrs, size = { width: 720, height: 400 }): string {
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${size.width}" height="${size.height}"><text x="16" y="32">${attrs.title}</text></svg>`;
-}
-
-/** `chart` node of docs/file-format.md. Placeholder until T3 lands. */
+/** `chart` node of docs/file-format.md. */
 export const ChartBlock = Node.create({
   name: "chart",
   group: "block",
   atom: true,
   draggable: true,
+
   addAttributes() {
     return {
       id: { default: null },
@@ -42,10 +42,22 @@ export const ChartBlock = Node.create({
       options: { default: { stacked: false, legend: true } },
     };
   },
+
   parseHTML() {
     return [{ tag: "div[data-chart-id]" }];
   },
+
   renderHTML({ HTMLAttributes }) {
     return ["div", { "data-chart-id": HTMLAttributes.id }, "Chart"];
+  },
+
+  addNodeView() {
+    return ReactNodeViewRenderer(ChartView, {
+      // Keystrokes, paste and pointer events inside the data editor belong to its inputs.
+      stopEvent: ({ event }) => {
+        const target = event.target;
+        return target instanceof Element && target.closest("[data-chart-editor]") !== null;
+      },
+    });
   },
 });
