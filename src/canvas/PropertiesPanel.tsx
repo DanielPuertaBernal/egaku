@@ -12,6 +12,8 @@ export interface PanelActions {
   style(patch: { fill?: string; stroke?: string; strokeWidth?: number }, coalesce: string): void;
   text(patch: { fontSize?: number; align?: "left" | "center" | "right" }, coalesce: string): void;
   arrows(patch: { startArrow?: ArrowHead; endArrow?: ArrowHead }): void;
+  routing(routing: "straight" | "orthogonal"): void;
+  resetRoute(): void;
   front(): void;
   back(): void;
   remove(): void;
@@ -118,6 +120,10 @@ export function PropertiesPanel({
         </>
       )}
 
+      {shapes.some((s) => s.shape === "uml.class") && (
+        <p className="cv-panel__hint cv-field">Separate the name, attributes and methods with a line that contains only ---.</p>
+      )}
+
       {firstText && (
         <>
           <div className="cv-field">
@@ -160,6 +166,43 @@ export function PropertiesPanel({
             </div>
           </div>
         </>
+      )}
+
+      {firstLine && (
+        <div className="cv-field">
+          <span id="cv-routing-label">Routing</span>
+          <div className="cv-seg cv-seg--text" role="group" aria-labelledby="cv-routing-label">
+            {(
+              [
+                ["straight", "Straight"],
+                ["orthogonal", "Orthogonal"],
+              ] as const
+            ).map(([value, label]) => (
+              <button
+                key={value}
+                type="button"
+                className="cv-seg__btn"
+                aria-pressed={firstLine.routing === value}
+                onClick={() => actions.routing(value)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          {firstLine.routing === "orthogonal" && (
+            <button
+              type="button"
+              className="cv-btn"
+              disabled={!connectors.some((c) => (c.waypoints?.length ?? 0) > 0)}
+              onClick={actions.resetRoute}
+            >
+              Reset route
+            </button>
+          )}
+          {firstLine.routing === "orthogonal" && (
+            <p className="cv-panel__hint">Drag a handle on the line to bend it.</p>
+          )}
+        </div>
       )}
 
       {firstLine && (

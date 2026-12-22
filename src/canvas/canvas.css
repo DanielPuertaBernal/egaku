@@ -137,6 +137,10 @@
   grid-template-columns: 52px minmax(0, 1fr) 232px;
 }
 
+.cv-body--library {
+  grid-template-columns: 52px 232px minmax(0, 1fr) 232px;
+}
+
 .cv-rail {
   display: flex;
   flex-direction: column;
@@ -392,4 +396,169 @@
 
 .cv-field__row--even .cv-btn {
   padding: 0 8px;
+}
+
+/* ── Shape library ───────────────────────────────────────────────────── */
+
+.cv-library {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--sheet);
+  border-right: 1px solid var(--line);
+}
+
+.cv-library__search {
+  padding: 10px 10px 8px;
+  border-bottom: 1px solid var(--line);
+}
+
+.cv-library__search input {
+  width: 100%;
+  height: 32px;
+  padding: 0 10px;
+  box-sizing: border-box;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-control);
+  background: var(--sheet);
+}
+
+.cv-library__list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 4px 6px 12px;
+}
+
+.cv-library__empty {
+  margin: 16px 8px;
+  color: var(--ink-muted);
+}
+
+.cv-library__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 34px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.cv-library__head:hover {
+  background: var(--desk);
+}
+
+.cv-library__chev {
+  flex: none;
+  color: var(--ink-muted);
+  transition: transform 120ms ease;
+}
+
+.cv-library__chev[data-open="true"] {
+  transform: rotate(90deg);
+}
+
+.cv-library__count {
+  margin-left: auto;
+  font-weight: 400;
+  font-size: 12px;
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.cv-library__grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 2px;
+  margin: 0 0 8px;
+  padding: 0;
+  list-style: none;
+}
+
+.cv-shape {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  width: 100%;
+  padding: 6px 2px 4px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  background: transparent;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.cv-shape:hover {
+  background: var(--ai-soft);
+  border-color: color-mix(in srgb, var(--ai) 25%, transparent);
+}
+
+.cv-shape__label {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 11px;
+  line-height: 1.2;
+  text-align: center;
+  color: var(--ink-muted);
+  min-height: 2.4em;
+}
+
+.cv-shape:hover .cv-shape__label {
+  color: var(--ink);
+}
+
+.cv-ghost {
+  position: fixed;
+  z-index: 1100;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  opacity: 0.85;
+}
+
+/* ── Connectors ──────────────────────────────────────────────────────── */
+
+.cv-connect {
+  pointer-events: none;
+}
+
+.cv-connect__shape {
+  fill: var(--ai);
+  fill-opacity: 0.06;
+  stroke: var(--ai);
+}
+
+.cv-connect__dot {
+  fill: #fff;
+  stroke: var(--ai);
+}
+
+.cv-connect__dot--on {
+  fill: var(--ai);
+  stroke: #fff;
+}
+
+.cv-handle--seg {
+  fill: #fff;
+  stroke: var(--ai);
+}
+
+.cv-handle--seg:hover {
+  fill: var(--ai-soft);
+}
+
+.cv-seg--text .cv-seg__btn {
+  width: auto;
+  padding: 0 12px;
+  font-size: 13px;
 }

@@ -10,12 +10,14 @@ import type {
   Canvas,
   CanvasElement,
   ConnectorElement,
+  ConnectorEnd,
   ShapeElement,
   Stroke,
   TextContent,
   TextElement,
 } from "../format/types";
-import { resolveEnd, type Point, type Rect } from "./geometry";
+import { connectorEnds, type Anchor, type Point, type Rect } from "./geometry";
+import { getShape } from "./shapes";
 
 export const DEFAULT_FILL = "#e3eaf4";
 export const DEFAULT_STROKE = "#2b4c7e";
@@ -38,7 +40,7 @@ export function createShape(shape: string, rect: Rect): { id: string; element: S
       ...rect,
       rotation: 0,
       style: { fill: DEFAULT_FILL, stroke: DEFAULT_STROKE, strokeWidth: 2 },
-      text: { value: "", fontSize: 16, align: "center" },
+      text: { value: getShape(shape)?.defaultText ?? "", fontSize: 16, align: "center" },
     },
   };
 }
@@ -50,14 +52,20 @@ export function createText(rect: Rect): { id: string; element: TextElement } {
   };
 }
 
-export function createConnector(from: Point, to: Point): { id: string; element: ConnectorElement } {
+const asEnd = (end: Point | ConnectorEnd): ConnectorEnd => (Array.isArray(end) ? { point: end } : end);
+
+export function createConnector(
+  from: Point | ConnectorEnd,
+  to: Point | ConnectorEnd,
+  routing: ConnectorElement["routing"] = "straight",
+): { id: string; element: ConnectorElement } {
   return {
     id: newElementId(),
     element: {
       type: "connector",
-      from: { point: from },
-      to: { point: to },
-      routing: "straight",
+      from: asEnd(from),
+      to: asEnd(to),
+      routing,
       waypoints: [],
       style: { stroke: LINE_STROKE, strokeWidth: 2 },
       startArrow: "none",
@@ -102,14 +110,18 @@ export function addElement(c: Canvas, id: string, el: CanvasElement): Canvas {
 
 export function moveElements(c: Canvas, ids: string[], dx: number, dy: number): Canvas {
   if (dx === 0 && dy === 0) return c;
+  const moving = new Set(ids);
   return mapElements(c, ids, (el) => {
     if (el.type !== "connector") return { ...el, x: el.x + dx, y: el.y + dy };
-    return {
-      ...el,
-      from: "point" in el.from ? { ...el.from, point: [el.from.point[0] + dx, el.from.point[1] + dy] } : el.from,
-      to: "point" in el.to ? { ...el.to, point: [el.to.point[0] + dx, el.to.point[1] + dy] } : el.to,
-      waypoints: (el.waypoints ?? []).map((p): Point => [p[0] + dx, p[1] + dy]),
-    };
+    const shift = (end: ConnectorEnd): ConnectorEnd =>
+      "point" in end ? { ...end, point: [end.point[0] + dx, end.point[1] + dy] } : end;
+    const from = shift(el.from);
+    const to = shift(el.to);
+    // A route only travels with its connector when every attached end travels too.
+    const followsAll = [el.from, el.to].every((end) => "point" in end || moving.has(end.elementId));
+    const waypoints = followsAll ? (el.waypoints ?? []).map((p): Point => [p[0] + dx, p[1] + dy]) : el.waypoints;
+    if (from === el.from && to === el.to && waypoints === el.waypoints) return el;
+    return { ...el, from, to, waypoints };
   });
 }
 
@@ -121,9 +133,47 @@ export function setBox(c: Canvas, id: string, rect: Rect): Canvas {
   });
 }
 
-export function setConnectorEnd(c: Canvas, id: string, which: "from" | "to", point: Point): Canvas {
-  return mapElements(c, [id], (el) =>
-    el.type === "connector" ? { ...el, [which]: { point } } : el,
+/** Points an end at a free position or at an element's anchor. */
+export function setConnectorEnd(
+  c: Canvas,
+  id: string,
+  which: "from" | "to",
+  end: Point | ConnectorEnd,
+): Canvas {
+  return mapElements(c, [id], (el) => (el.type === "connector" ? { ...el, [which]: asEnd(end) } : el));
+}
+
+export function attachConnectorEnd(
+  c: Canvas,
+  id: string,
+  which: "from" | "to",
+  elementId: string,
+  anchor: Anchor,
+): Canvas {
+  return setConnectorEnd(c, id, which, { elementId, anchor });
+}
+
+/** Turns an attached end into a free point where it currently is. */
+export function detachConnectorEnd(c: Canvas, id: string, which: "from" | "to"): Canvas {
+  const el = c.elements[id];
+  if (!el || el.type !== "connector" || "point" in el[which]) return c;
+  return setConnectorEnd(c, id, which, connectorEnds(c, el)[which].point);
+}
+
+export function setRouting(c: Canvas, ids: string[], routing: ConnectorElement["routing"]): Canvas {
+  return mapElements(c, ids, (el) =>
+    el.type === "connector" && el.routing !== routing ? { ...el, routing, waypoints: [] } : el,
+  );
+}
+
+export function setWaypoints(c: Canvas, id: string, waypoints: Point[]): Canvas {
+  return mapElements(c, [id], (el) => (el.type === "connector" ? { ...el, waypoints } : el));
+}
+
+/** Drops hand-placed bends so the route is automatic again. */
+export function resetWaypoints(c: Canvas, ids: string[]): Canvas {
+  return mapElements(c, ids, (el) =>
+    el.type === "connector" && (el.waypoints?.length ?? 0) > 0 ? { ...el, waypoints: [] } : el,
   );
 }
 
@@ -135,10 +185,11 @@ export function deleteElements(c: Canvas, ids: string[]): Canvas {
     if (doomed.has(id)) continue;
     if (el.type === "connector") {
       // Ends attached to a deleted element stay where they were drawn.
-      const free = (end: ConnectorElement["from"]) =>
-        "elementId" in end && doomed.has(end.elementId) ? { point: resolveEnd(c, end) } : end;
-      const from = free(el.from);
-      const to = free(el.to);
+      const ends = connectorEnds(c, el);
+      const free = (end: ConnectorElement["from"], which: "from" | "to") =>
+        "elementId" in end && doomed.has(end.elementId) ? { point: ends[which].point } : end;
+      const from = free(el.from, "from");
+      const to = free(el.to, "to");
       elements[id] = from === el.from && to === el.to ? el : { ...el, from, to };
     } else {
       elements[id] = el;

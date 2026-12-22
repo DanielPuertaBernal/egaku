@@ -122,10 +122,10 @@ describe("renderCanvasSvg", () => {
   });
 
   it("renders unknown shapes as labeled placeholder boxes", () => {
-    const c = canvasOf([["u", rect("uml.class")]]);
+    const c = canvasOf([["u", rect("acme.widget")]]);
     const doc = parse(renderCanvasSvg(c, noImages));
     expect(doc.querySelector("rect[stroke-dasharray]")).not.toBeNull();
-    expect(doc.documentElement.textContent).toContain("uml.class");
+    expect(doc.documentElement.textContent).toContain("acme.widget");
   });
 
   it("keeps working with connector ends attached to elements", () => {

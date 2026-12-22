@@ -100,3 +100,10 @@ export const AlignRightIcon = () => (
     <path d="M3 5h14M8 9h9M3 13h14M8 17h9" />
   </Icon>
 );
+export const LibraryIcon = () => (
+  <Icon>
+    <rect x="3" y="3" width="6" height="6" rx="1" />
+    <circle cx="14" cy="6" r="3" />
+    <path d="M6 11l3 6H3zM11.5 11.5h5v5h-5z" />
+  </Icon>
+);

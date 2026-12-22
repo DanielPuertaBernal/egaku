@@ -15,17 +15,23 @@ import { createPortal } from "react-dom";
 
 import { useSession } from "../app/session";
 import { addAsset, assetUrl, getCanvas, putCanvas } from "../format/api";
-import type { Canvas } from "../format/types";
+import type { Canvas, ConnectorEnd } from "../format/types";
 import {
+  boxOf,
   canvasBounds,
+  connectionPoints,
+  connectionTarget,
   connectorPoints,
+  dragSegment,
   elementBounds,
   elementsInRect,
   handlePoints,
   hitTest,
   normalizeRect,
   resizeRect,
+  segmentMidpoints,
   unionRects,
+  type Anchor,
   type Handle,
   type Point,
   type Rect,
@@ -35,6 +41,7 @@ import {
   EllipseIcon,
   FitIcon,
   ImageIcon,
+  LibraryIcon,
   LineIcon,
   RectIcon,
   RedoIcon,
@@ -60,9 +67,12 @@ import {
   newElementId,
   pushHistory,
   redo,
+  resetWaypoints,
   sendToBack,
   setBox,
   setConnectorEnd,
+  setRouting,
+  setWaypoints,
   undo,
   updateArrows,
   updateStyle,
@@ -72,6 +82,8 @@ import {
 import { PropertiesPanel, type PanelActions } from "./PropertiesPanel";
 import { renderCanvasSvg } from "./render";
 import { canvasNodes, FONT_FAMILY } from "./scene";
+import { ShapeLibrary } from "./ShapeLibrary";
+import { getShape } from "./shapes";
 import { SvgTree } from "./SvgTree";
 import "./canvas.css";
 
@@ -87,7 +99,8 @@ type Drag =
   | { kind: "move"; start: Point; base: Canvas; ids: string[]; moved: boolean }
   | { kind: "resize"; start: Point; base: Canvas; id: string; handle: Handle; rect0: Rect }
   | { kind: "endpoint"; base: Canvas; id: string; which: "from" | "to" }
-  | { kind: "create"; start: Point; base: Canvas; tool: Tool; id: string }
+  | { kind: "segment"; start: Point; base: Canvas; id: string; index: number; points: Point[]; horizontal: boolean }
+  | { kind: "create"; start: Point; base: Canvas; tool: Tool; id: string; startEnd: ConnectorEnd | null }
   | { kind: "marquee"; start: Point; additive: boolean; baseSelection: string[] }
   | { kind: "pan"; startClient: Point; view0: View };
 
@@ -101,12 +114,9 @@ const MIN_ZOOM = 0.1;
 const MAX_ZOOM = 8;
 const MIN_SIZE = 4;
 const DRAG_THRESHOLD = 3;
-const DEFAULT_SIZES: Record<string, { w: number; h: number }> = {
-  "basic.rect": { w: 140, h: 80 },
-  "basic.ellipse": { w: 140, h: 80 },
-  "basic.diamond": { w: 140, h: 100 },
-  text: { w: 200, h: 32 },
-};
+const TEXT_SIZE = { w: 200, h: 32 };
+/** How close, in screen pixels, the cursor must be to a side midpoint to snap to it. */
+const SNAP_RADIUS = 12;
 const RESIZE_CURSORS: Record<Handle, string> = {
   nw: "nwse-resize",
   se: "nwse-resize",
@@ -159,6 +169,8 @@ export function CanvasEditor({ diagramId, onClose }: CanvasEditorProps) {
   const [editing, setEditingState] = useState<Editing | null>(null);
   const editingRef = useRef<Editing | null>(null);
   const [marquee, setMarquee] = useState<Rect | null>(null);
+  const [hover, setHover] = useState<{ elementId: string; anchor: Anchor } | null>(null);
+  const [libraryOpen, setLibraryOpen] = useState(true);
   const [spaceDown, setSpaceDown] = useState(false);
   const spaceRef = useRef(false);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
@@ -413,7 +425,8 @@ export function CanvasEditor({ diagramId, onClose }: CanvasEditorProps) {
     capture(e);
 
     if (tool !== "select") {
-      dragRef.current = { kind: "create", start: p, base: present, tool, id: newElementId() };
+      const startEnd = tool === "line" ? targetAt(present, p) : null;
+      dragRef.current = { kind: "create", start: p, base: present, tool, id: newElementId(), startEnd };
       return;
     }
 
@@ -450,6 +463,25 @@ export function CanvasEditor({ diagramId, onClose }: CanvasEditorProps) {
     };
   };
 
+  const startSegment = (e: PointerEvent, index: number, id: string) => {
+    e.stopPropagation();
+    if (!present) return;
+    const el = present.elements[id];
+    if (!el || el.type !== "connector") return;
+    const points = connectorPoints(present, el);
+    if (index < 0 || index >= points.length - 1) return;
+    capture(e);
+    dragRef.current = {
+      kind: "segment",
+      start: toWorld(e.clientX, e.clientY),
+      base: present,
+      id,
+      index,
+      points,
+      horizontal: Math.abs(points[index][1] - points[index + 1][1]) < 0.5,
+    };
+  };
+
   const startEndpoint = (e: PointerEvent, which: "from" | "to", id: string) => {
     e.stopPropagation();
     if (!present) return;
@@ -457,9 +489,20 @@ export function CanvasEditor({ diagramId, onClose }: CanvasEditorProps) {
     dragRef.current = { kind: "endpoint", base: present, id, which };
   };
 
+  /** What a connector end would attach to at `p`; null over empty canvas. */
+  const targetAt = (base: Canvas, p: Point, exclude: string[] = []) =>
+    connectionTarget(base, p, SNAP_RADIUS / viewRef.current.zoom, exclude);
+
+  const showHover = (t: { elementId: string; anchor: Anchor } | null) =>
+    setHover((h) => (h?.elementId === t?.elementId && h?.anchor === t?.anchor ? h : t));
+
   const onPointerMove = (e: PointerEvent<SVGSVGElement>) => {
     const d = dragRef.current;
-    if (!d) return;
+    if (!d) {
+      if (tool === "line" && present && svgRef.current) showHover(targetAt(present, toWorld(e.clientX, e.clientY)));
+      else if (hover) setHover(null);
+      return;
+    }
     if (d.kind === "pan") {
       setView({
         ...d.view0,
@@ -482,9 +525,19 @@ export function CanvasEditor({ diagramId, onClose }: CanvasEditorProps) {
       case "resize":
         showDraft(setBox(d.base, d.id, resizeRect(d.rect0, d.handle, p[0] - d.start[0], p[1] - d.start[1], MIN_SIZE)));
         break;
-      case "endpoint":
-        showDraft(setConnectorEnd(d.base, d.id, d.which, p));
+      case "endpoint": {
+        // Over a shape the end attaches; anywhere else it is free (dragging away detaches it).
+        const target = targetAt(d.base, p);
+        showHover(target);
+        showDraft(setConnectorEnd(d.base, d.id, d.which, target ?? p));
         break;
+      }
+      case "segment": {
+        const delta = d.horizontal ? p[1] - d.start[1] : p[0] - d.start[0];
+        if (Math.abs(delta) * zoom < DRAG_THRESHOLD) return;
+        showDraft(setWaypoints(d.base, d.id, dragSegment(d.points, d.index, delta).slice(1, -1)));
+        break;
+      }
       case "create": {
         if (Math.hypot(p[0] - d.start[0], p[1] - d.start[1]) * zoom < DRAG_THRESHOLD) return;
         showDraft(buildCreated(d, p));
@@ -500,24 +553,51 @@ export function CanvasEditor({ diagramId, onClose }: CanvasEditorProps) {
     }
   };
 
-  function makeElement(t: Tool, a: Point, b: Point) {
-    if (t === "line") return createConnector(a, b);
-    const rect = normalizeRect(a, b);
-    return t === "text" ? createText(rect) : createShape(t, rect);
-  }
   function buildCreated(d: Extract<Drag, { kind: "create" }>, p: Point): Canvas {
-    const made = makeElement(d.tool, d.start, p);
+    if (d.tool === "line") {
+      // Both ends may snap to shapes; a line between two shapes is an elbow connector.
+      const skip = d.startEnd && "elementId" in d.startEnd ? [d.startEnd.elementId] : [];
+      const target = targetAt(d.base, p, skip);
+      showHover(target);
+      const made = createConnector(d.startEnd ?? d.start, target ?? p, d.startEnd && target ? "orthogonal" : "straight");
+      return addElement(d.base, d.id, made.element);
+    }
+    const rect = normalizeRect(d.start, p);
+    const made = d.tool === "text" ? createText(rect) : createShape(d.tool, rect);
     return addElement(d.base, d.id, made.element);
   }
+
+  /** Puts a library shape on the canvas at `at` (window position) or the center of the view. */
+  const placeShape = (key: string, at: { x: number; y: number } | null) => {
+    const def = getShape(key);
+    if (!def || !svgRef.current) return;
+    const [cx, cy] = at ? toWorld(at.x, at.y) : stageCenterWorld();
+    const { id, element } = createShape(key, {
+      x: Math.round(cx - def.size.w / 2),
+      y: Math.round(cy - def.size.h / 2),
+      ...def.size,
+    });
+    apply((c) => addElement(c, id, element));
+    setSelection([id]);
+    setTool("select");
+    rootRef.current?.focus({ preventScroll: true });
+  };
+
+  const isOverStage = (x: number, y: number) => {
+    const r = stageRef.current?.getBoundingClientRect();
+    return !!r && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+  };
 
   const onPointerUp = (e: PointerEvent<SVGSVGElement>) => {
     const d = dragRef.current;
     dragRef.current = null;
+    setHover(null);
     if (svgRef.current?.hasPointerCapture(e.pointerId)) svgRef.current.releasePointerCapture(e.pointerId);
     if (!d) return;
     switch (d.kind) {
       case "move":
       case "resize":
+      case "segment":
       case "endpoint": {
         const next = draftRef.current;
         showDraft(null);
@@ -533,7 +613,7 @@ export function CanvasEditor({ diagramId, onClose }: CanvasEditorProps) {
           setTool("select");
         } else if (d.tool !== "line") {
           // A plain click places the element at its default size.
-          const size = DEFAULT_SIZES[d.tool];
+          const size = d.tool === "text" ? TEXT_SIZE : (getShape(d.tool)?.size ?? { w: 140, h: 80 });
           const rect =
             d.tool === "text"
               ? { x: d.start[0], y: d.start[1], ...size }
@@ -554,6 +634,7 @@ export function CanvasEditor({ diagramId, onClose }: CanvasEditorProps) {
 
   const onPointerCancel = () => {
     dragRef.current = null;
+    setHover(null);
     showDraft(null);
     setMarquee(null);
   };
@@ -635,6 +716,8 @@ export function CanvasEditor({ diagramId, onClose }: CanvasEditorProps) {
     style: (patch, key) => apply((c) => updateStyle(c, selection, patch), `style:${selection.join()}:${key}`),
     text: (patch, key) => apply((c) => updateText(c, selection, patch), `text:${selection.join()}:${key}`),
     arrows: (patch) => apply((c) => updateArrows(c, selection, patch)),
+    routing: (routing) => apply((c) => setRouting(c, selection, routing)),
+    resetRoute: () => apply((c) => resetWaypoints(c, selection)),
     front: () => apply((c) => bringToFront(c, selection)),
     back: () => apply((c) => sendToBack(c, selection)),
     remove: () => {
@@ -690,6 +773,22 @@ export function CanvasEditor({ diagramId, onClose }: CanvasEditorProps) {
   const selectionRect = canvas
     ? unionRects(selectedElements.map((el) => elementBounds(canvas, el)))
     : null;
+
+  const hoverEl = hover && canvas ? canvas.elements[hover.elementId] : undefined;
+  const hoverBox = hoverEl ? boxOf(hoverEl) : null;
+  const hoverAnchors = hoverBox ? connectionPoints(hoverBox) : null;
+  // Bend handles: one per segment of a selected elbow connector, skipping very short ones.
+  const segmentHandles =
+    canvas && single?.type === "connector" && single.routing === "orthogonal" && !editing
+      ? (() => {
+          const pts = connectorPoints(canvas, single);
+          return segmentMidpoints(pts).filter((m) => {
+            const a = pts[m.index];
+            const b = pts[m.index + 1];
+            return (Math.abs(b[0] - a[0]) + Math.abs(b[1] - a[1])) * z >= 14;
+          });
+        })()
+      : [];
 
   const editingEl = editing && canvas ? canvas.elements[editing.id] : undefined;
   const editBox =
@@ -750,7 +849,7 @@ export function CanvasEditor({ diagramId, onClose }: CanvasEditorProps) {
         </button>
       </header>
 
-      <div className="cv-body">
+      <div className={libraryOpen ? "cv-body cv-body--library" : "cv-body"}>
         <nav className="cv-rail" aria-label="Tools">
           {TOOLS.map((t) => (
             <button
@@ -766,6 +865,16 @@ export function CanvasEditor({ diagramId, onClose }: CanvasEditorProps) {
             </button>
           ))}
           <span className="cv-rail__sep" role="separator" />
+          <button
+            type="button"
+            className="cv-icon cv-icon--tool"
+            aria-label="Shape libraries"
+            aria-pressed={libraryOpen}
+            title="Shape libraries"
+            onClick={() => setLibraryOpen((o) => !o)}
+          >
+            <LibraryIcon />
+          </button>
           <button
             type="button"
             className="cv-icon cv-icon--tool"
@@ -789,6 +898,8 @@ export function CanvasEditor({ diagramId, onClose }: CanvasEditorProps) {
             }}
           />
         </nav>
+
+        {libraryOpen && <ShapeLibrary onPlace={placeShape} isOverStage={isOverStage} />}
 
         <div className="cv-stage" ref={stageRef} style={{ cursor }}>
           {status === "loading" && <p className="cv-stage__msg">Loading diagram…</p>}
@@ -835,7 +946,7 @@ export function CanvasEditor({ diagramId, onClose }: CanvasEditorProps) {
                       strokeWidth={1.5 / z}
                     />
                   )}
-                  {single && single.type !== "connector" && !single.rotation && !editing &&
+                  {single && single.type !== "connector" && !single.rotation && !editing && tool === "select" &&
                     (Object.entries(handlePoints(single)) as [Handle, Point][]).map(([h, pt]) => (
                       <rect
                         key={h}
@@ -850,6 +961,46 @@ export function CanvasEditor({ diagramId, onClose }: CanvasEditorProps) {
                         onPointerDown={(e) => startResize(e, h, selection[0])}
                       />
                     ))}
+                  {hoverBox && hoverAnchors && (
+                    <g className="cv-connect" data-testid="cv-connect">
+                      <rect
+                        className="cv-connect__shape"
+                        x={hoverBox.x}
+                        y={hoverBox.y}
+                        width={hoverBox.w}
+                        height={hoverBox.h}
+                        strokeWidth={(hover!.anchor === "auto" ? 2 : 1.25) / z}
+                        strokeDasharray={`${5 / z} ${4 / z}`}
+                        transform={hoverBox.rotation ? `rotate(${hoverBox.rotation} ${hoverBox.x + hoverBox.w / 2} ${hoverBox.y + hoverBox.h / 2})` : undefined}
+                      />
+                      {hoverAnchors.map((a) => (
+                        <circle
+                          key={a.anchor}
+                          className={hover!.anchor === a.anchor ? "cv-connect__dot cv-connect__dot--on" : "cv-connect__dot"}
+                          data-anchor={a.anchor}
+                          cx={a.point[0]}
+                          cy={a.point[1]}
+                          r={(hover!.anchor === a.anchor ? 6 : 4.5) / z}
+                          strokeWidth={1.5 / z}
+                        />
+                      ))}
+                    </g>
+                  )}
+                  {segmentHandles.map((m) => (
+                    <rect
+                      key={`seg-${m.index}`}
+                      className="cv-handle cv-handle--seg"
+                      data-segment={m.index}
+                      x={m.point[0] - (m.horizontal ? 7 : 3.5) / z}
+                      y={m.point[1] - (m.horizontal ? 3.5 : 7) / z}
+                      width={(m.horizontal ? 14 : 7) / z}
+                      height={(m.horizontal ? 7 : 14) / z}
+                      rx={2 / z}
+                      strokeWidth={1.25 / z}
+                      style={{ cursor: m.horizontal ? "row-resize" : "col-resize" }}
+                      onPointerDown={(e) => startSegment(e, m.index, selection[0])}
+                    />
+                  ))}
                   {single && single.type === "connector" &&
                     (["from", "to"] as const).map((which) => {
                       const pts = connectorPoints(canvas!, single);

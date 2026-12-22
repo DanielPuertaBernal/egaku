@@ -11,14 +11,8 @@ import type {
   TextContent,
   TextElement,
 } from "../format/types";
-import {
-  boxOf,
-  connectorPoints,
-  isKnownShape,
-  rectCenter,
-  type Point,
-  type Rect,
-} from "./geometry";
+import { boxOf, connectorPoints, rectCenter, type Point, type Rect } from "./geometry";
+import { classSections, getShape, type ShapeDef } from "./shapes";
 
 export interface SvgNode {
   tag: string;
@@ -112,37 +106,100 @@ function textNode(
 
 // ── Shapes ──────────────────────────────────────────────────────────────
 
+type Paint = { fill: string; stroke: string; "stroke-width": number };
+
+function primitiveNode(def: ShapeDef, el: ShapeElement, paint: Paint): SvgNode {
+  const { x, y, w, h } = el;
+  const [cx, cy] = rectCenter(el);
+  if (def.primitive === "ellipse") return node("ellipse", { cx, cy, rx: w / 2, ry: h / 2, ...paint });
+  if (def.primitive === "diamond") {
+    const points = [cx, y, x + w, cy, cx, y + h, x, cy].join(" ").replace(/(\S+ \S+) /g, "$1,");
+    return node("polygon", { points, "stroke-linejoin": "round", ...paint });
+  }
+  return node("rect", { x, y, width: w, height: h, ...paint });
+}
+
+const FINE = { "stroke-linecap": "round", "stroke-linejoin": "round" } as const;
+
+/** A class box: text is split into compartments, with a divider between them. */
+function classNodes(el: ShapeElement, def: ShapeDef): SvgNode[] {
+  const value = el.text?.value ?? "";
+  const sections = classSections(value);
+  const fontSize = el.text?.fontSize || 16;
+  const lh = fontSize * LINE_HEIGHT;
+  const pad = 6;
+  const inner = Math.max(el.w - 16, 8);
+  const dividers: SvgNode[] = [];
+  const texts: SvgNode[] = [];
+  if (sections.length < 2) {
+    if (el.text) {
+      const t = textNode(el.text, el, { pad: 8, innerWidth: inner, vertical: "middle" });
+      if (t) texts.push(t);
+    }
+  } else {
+    let top = el.y;
+    sections.forEach((section, i) => {
+      const lines = Math.max(1, wrapText(section, inner, fontSize).length);
+      const last = i === sections.length - 1;
+      const height = last ? Math.max(el.y + el.h - top, 0) : Math.min(lines * lh + 2 * pad, Math.max(el.y + el.h - top, 0));
+      const t = textNode(
+        { value: section, fontSize, align: i === 0 ? "center" : "left" },
+        { x: el.x, y: top, w: el.w, h: height },
+        { pad, innerWidth: inner, vertical: "top" },
+      );
+      if (t) texts.push(t);
+      top += height;
+      if (!last) {
+        dividers.push(
+          node("path", { "data-divider": 1, d: `M 0 ${top - el.y} H ${el.w}`, fill: "none", stroke: el.style?.stroke ?? "none", "stroke-width": el.style?.strokeWidth ?? 1 }),
+        );
+      }
+    });
+  }
+  void def;
+  return [...dividers.length ? [node("g", { transform: `translate(${el.x} ${el.y})` }, dividers)] : [], ...texts];
+}
+
 function shapeNodes(el: ShapeElement): SvgNode[] {
-  const paint = {
+  const paint: Paint = {
     fill: el.style?.fill ?? "none",
     stroke: el.style?.stroke ?? "none",
     "stroke-width": el.style?.strokeWidth ?? 1,
   };
   const { x, y, w, h } = el;
-  const [cx, cy] = rectCenter(el);
-  const out: SvgNode[] = [];
-  let innerWidth = w - 16;
-  if (el.shape === "basic.ellipse") {
-    out.push(node("ellipse", { cx, cy, rx: w / 2, ry: h / 2, ...paint }));
-    innerWidth = w * 0.7;
-  } else if (el.shape === "basic.diamond") {
-    const points = [cx, y, x + w, cy, cx, y + h, x, cy].join(" ").replace(/(\S+ \S+) /g, "$1,");
-    out.push(node("polygon", { points, "stroke-linejoin": "round", ...paint }));
-    innerWidth = w * 0.5;
-  } else {
-    out.push(node("rect", { x, y, width: w, height: h, ...paint, ...(isKnownShape(el.shape) ? {} : { "stroke-dasharray": "6 4" }) }));
-    if (!isKnownShape(el.shape)) {
-      out.push(
-        node(
-          "text",
-          { x: x + 8, y: y + 16, "font-family": FONT_FAMILY, "font-size": 11, fill: MUTED_COLOR },
-          [el.shape],
-        ),
-      );
+  const def = getShape(el.shape);
+  if (!def) {
+    // Unknown shape: keep the data, draw a labeled placeholder.
+    const out: SvgNode[] = [node("rect", { x, y, width: w, height: h, ...paint, "stroke-dasharray": "6 4" })];
+    out.push(
+      node("text", { x: x + 8, y: y + 16, "font-family": FONT_FAMILY, "font-size": 11, fill: MUTED_COLOR }, [el.shape]),
+    );
+    if (el.text) {
+      const t = textNode(el.text, el, { pad: 8, innerWidth: Math.max(w - 16, 8), vertical: "middle" });
+      if (t) out.push(t);
     }
+    return out;
   }
-  if (el.text) {
-    const t = textNode(el.text, el, { pad: 8, innerWidth: Math.max(innerWidth, 8), vertical: "middle" });
+  const out: SvgNode[] = [];
+  if (def.primitive) {
+    out.push(primitiveNode(def, el, paint));
+  } else {
+    const parts: SvgNode[] = [node("path", { d: def.outline(w, h), ...paint, ...FINE })];
+    for (const d of def.details?.(w, h) ?? []) {
+      parts.push(node("path", { d, fill: "none", stroke: paint.stroke, "stroke-width": paint["stroke-width"], ...FINE }));
+    }
+    out.push(node("g", { transform: `translate(${x} ${y})` }, parts));
+  }
+  if (def.compartments) {
+    out.push(...classNodes(el, def));
+  } else if (el.text) {
+    const tb = def.text(w, h);
+    const box = { x: x + tb.x, y: y + tb.y, w: tb.w, h: tb.h };
+    const t = textNode(el.text, box, {
+      pad: 8,
+      innerWidth: Math.max(tb.innerWidth ?? tb.w - 16, 8),
+      vertical: "middle",
+    });
     if (t) out.push(t);
   }
   return out;
