@@ -204,7 +204,14 @@ fn read_bytes<R: Read + Seek>(
     }
     // The declared size can lie, so never read past the limit either.
     let mut bytes = Vec::new();
-    (&mut entry).take(max_entry + 1).read_to_end(&mut bytes)?;
+    (&mut entry)
+        .take(max_entry + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|err| match err.kind() {
+            // The zip reader refuses data past the declared size.
+            std::io::ErrorKind::InvalidData => too_large(),
+            _ => err.into(),
+        })?;
     let len = bytes.len() as u64;
     budget.used += len;
     if len > max_entry || budget.used > budget.limits.max_total {

@@ -388,3 +388,118 @@ fn the_default_limits_are_64_mib_per_entry_and_1_gib_in_total() {
     assert_eq!(limits.max_entry, 64 * 1024 * 1024);
     assert_eq!(limits.max_total, 1024 * 1024 * 1024);
 }
+
+#[test]
+fn orphan_cleanup_keeps_nested_duplicate_and_partial_diagrams() {
+    let dir = scratch();
+    let path = dir.path().join("n.egaku");
+    let mut package = Package::new("t", "0.1.0");
+    let img = package.add_asset(PNG).unwrap();
+    package.document = doc_with(vec![
+        json!({"type":"bulletList","content":[{"type":"listItem","content":[
+            {"type":"blockquote","content":[diagram_block("dgm_n")]}]}]}),
+        diagram_block("dgm_d"),
+        diagram_block("dgm_d"),
+        json!({"type":"diagram","attrs":{"id":42}}),
+        json!({"type":"table","content":[{"type":"tableRow","content":[
+            {"type":"tableCell","content":[diagram_block("dgm_cell")]}]}]}),
+        diagram_block("dgm_nopreview"),
+        diagram_block("dgm_nocanvas"),
+    ]);
+    for id in ["dgm_n", "dgm_d", "dgm_cell", "dgm_nopreview", "dgm_gone"] {
+        package
+            .canvases
+            .insert(id.into(), canvas_with_image(id, &img));
+    }
+    for id in ["dgm_n", "dgm_nocanvas", "dgm_gone2"] {
+        package.previews.insert(id.into(), "<svg/>".into());
+    }
+    format::write(&path, &package).unwrap();
+    let names = entry_names(&path);
+    for e in [
+        "canvases/dgm_n.json",
+        "canvases/dgm_d.json",
+        "canvases/dgm_cell.json",
+        "canvases/dgm_nopreview.json",
+        "previews/dgm_n.svg",
+        "previews/dgm_nocanvas.svg",
+    ] {
+        assert!(names.contains(e), "missing {e}");
+    }
+    assert!(!names.contains("canvases/dgm_gone.json"));
+    assert!(!names.contains("previews/dgm_gone2.svg"));
+    assert!(names.contains(&format!("assets/{img}")));
+}
+
+/// Rewrites the declared uncompressed size of `entry` in its local and
+/// central zip headers, as a hostile file would.
+fn lie_about_size(path: &Path, entry: &str, declared: u32) {
+    let mut bytes = std::fs::read(path).unwrap();
+    let mut patched = 0;
+    let u16_at = |b: &[u8], i: usize| u16::from_le_bytes([b[i], b[i + 1]]) as usize;
+    for i in 0..bytes.len().saturating_sub(46) {
+        let (size_at, name_len_at, name_at) = match &bytes[i..i + 4] {
+            b"PK\x03\x04" => (22, 26, 30),
+            b"PK\x01\x02" => (24, 28, 46),
+            _ => continue,
+        };
+        let len = u16_at(&bytes, i + name_len_at);
+        if bytes.get(i + name_at..i + name_at + len) == Some(entry.as_bytes()) {
+            bytes[i + size_at..i + size_at + 4].copy_from_slice(&declared.to_le_bytes());
+            patched += 1;
+        }
+    }
+    assert_eq!(patched, 2, "expected a local and a central header");
+    std::fs::write(path, bytes).unwrap();
+}
+
+#[test]
+fn opening_rejects_an_entry_that_lies_about_its_size() {
+    let dir = scratch();
+    let path = dir.path().join("liar.egaku");
+    let manifest = json!({ "format": "egaku", "version": 1 }).to_string();
+    let mut document = br#"{"type":"doc","content":[]}"#.to_vec();
+    document.extend(std::iter::repeat_n(b' ', 2 << 20));
+    write_raw_zip(
+        &path,
+        &[
+            ("manifest.json", manifest.as_bytes()),
+            ("document.json", &document),
+        ],
+    );
+    lie_about_size(&path, "document.json", 100);
+
+    let limits = format::ReadLimits {
+        max_entry: 1 << 20,
+        max_total: 8 << 20,
+    };
+    let err = format::read_with_limits(&path, limits).unwrap_err();
+    assert!(
+        matches!(&err, FormatError::TooLarge(name) if name == "document.json"),
+        "{err:?}"
+    );
+}
+
+#[test]
+fn opening_rejects_many_entries_that_together_exceed_the_total() {
+    let dir = scratch();
+    let path = dir.path().join("many.egaku");
+    let manifest = json!({ "format": "egaku", "version": 1 }).to_string();
+    let svg = vec![b' '; 1 << 20];
+    let names: Vec<String> = (0..4).map(|i| format!("previews/dgm_{i}.svg")).collect();
+    let mut entries: Vec<(&str, &[u8])> = vec![
+        ("manifest.json", manifest.as_bytes()),
+        ("document.json", br#"{"type":"doc","content":[]}"#),
+    ];
+    entries.extend(names.iter().map(|n| (n.as_str(), svg.as_slice())));
+    write_raw_zip(&path, &entries);
+
+    let limits = format::ReadLimits {
+        max_entry: 1 << 20,
+        max_total: 3 << 20,
+    };
+    assert!(matches!(
+        format::read_with_limits(&path, limits).unwrap_err(),
+        FormatError::TooLarge(_)
+    ));
+}
