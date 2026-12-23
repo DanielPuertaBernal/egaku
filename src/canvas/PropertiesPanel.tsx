@@ -7,6 +7,7 @@ import type {
   ShapeElement,
   TextElement,
 } from "../format/types";
+import { useI18n, type T } from "../i18n";
 import { expandGroups } from "./model";
 import { AlignCenterIcon, AlignLeftIcon, AlignRightIcon } from "./icons";
 
@@ -30,18 +31,18 @@ const MAX_DIMENSION = 4000;
 const HEX = /^#[0-9a-f]{6}$/i;
 const colorValue = (v: string | undefined, fallback: string) => (v && HEX.test(v) ? v : fallback);
 
-function describe(elements: CanvasElement[]): string {
-  if (elements.length === 0) return "Nothing selected";
-  if (elements.length > 1) return `${elements.length} elements`;
+function describe(elements: CanvasElement[], t: T): string {
+  if (elements.length === 0) return t("canvas.nothingSelected");
+  if (elements.length > 1) return t("canvas.elementsCount", { count: elements.length });
   switch (elements[0].type) {
     case "shape":
-      return "Shape";
+      return t("canvas.kindShape");
     case "connector":
-      return "Line";
+      return t("canvas.kindLine");
     case "text":
-      return "Text";
+      return t("canvas.kindText");
     default:
-      return "Image";
+      return t("canvas.kindImage");
   }
 }
 
@@ -54,6 +55,7 @@ export function PropertiesPanel({
   selection: string[];
   actions: PanelActions;
 }) {
+  const { t } = useI18n();
   const elements = selection.map((id) => canvas.elements[id]).filter(Boolean);
   const shapes = elements.filter((e): e is ShapeElement => e.type === "shape");
   const connectors = elements.filter((e): e is ConnectorElement => e.type === "connector");
@@ -77,15 +79,15 @@ export function PropertiesPanel({
   const align = firstText?.align ?? "center";
 
   return (
-    <aside className="cv-panel" aria-label="Selection properties">
-      <h2 className="cv-panel__title">{describe(elements)}</h2>
+    <aside className="cv-panel" aria-label={t("canvas.panel")}>
+      <h2 className="cv-panel__title">{describe(elements, t)}</h2>
       {elements.length === 0 && (
-        <p className="cv-panel__hint">Select an element to change its style, or pick a tool and drag on the canvas.</p>
+        <p className="cv-panel__hint">{t("canvas.selectHint")}</p>
       )}
 
       {firstBox && (
         <div className="cv-field">
-          <label htmlFor="cv-rotation">Rotation (degrees)</label>
+          <label htmlFor="cv-rotation">{t("canvas.rotation")}</label>
           <input
             id="cv-rotation"
             type="number"
@@ -108,16 +110,16 @@ export function PropertiesPanel({
         <div className="cv-field cv-field--pair">
           {(
             [
-              ["w", "Width"],
-              ["h", "Height"],
+              ["w", t("canvas.width"), "width"],
+              ["h", t("canvas.height"), "height"],
             ] as const
-          ).map(([dim, label]) => (
+          ).map(([dim, label, name]) => (
             <div key={dim}>
               <label htmlFor={`cv-${dim}`}>{label}</label>
               <input
                 id={`cv-${dim}`}
                 type="number"
-                name={label.toLowerCase()}
+                name={name}
                 autoComplete="off"
                 inputMode="numeric"
                 min={MIN_DIMENSION}
@@ -138,7 +140,7 @@ export function PropertiesPanel({
 
       {shapes.length > 0 && (
         <div className="cv-field">
-          <label htmlFor="cv-fill">Fill</label>
+          <label htmlFor="cv-fill">{t("canvas.fill")}</label>
           <div className="cv-field__row">
             <input
               id="cv-fill"
@@ -154,7 +156,7 @@ export function PropertiesPanel({
                 checked={!hasFill}
                 onChange={(e) => actions.style({ fill: e.target.checked ? "none" : "#ffffff" }, "fill-toggle")}
               />
-              No fill
+              {t("canvas.noFill")}
             </label>
           </div>
         </div>
@@ -163,7 +165,7 @@ export function PropertiesPanel({
       {firstStroked && (
         <>
           <div className="cv-field">
-            <label htmlFor="cv-stroke">{connectors.length > 0 && shapes.length === 0 ? "Color" : "Stroke"}</label>
+            <label htmlFor="cv-stroke">{connectors.length > 0 && shapes.length === 0 ? t("canvas.color") : t("canvas.stroke")}</label>
             <input
               id="cv-stroke"
               type="color"
@@ -173,7 +175,7 @@ export function PropertiesPanel({
             />
           </div>
           <div className="cv-field">
-            <label htmlFor="cv-sw">Stroke width</label>
+            <label htmlFor="cv-sw">{t("canvas.strokeWidth")}</label>
             <input
               id="cv-sw"
               type="number"
@@ -194,13 +196,13 @@ export function PropertiesPanel({
       )}
 
       {shapes.some((s) => s.shape === "uml.class") && (
-        <p className="cv-panel__hint cv-field">Separate the name, attributes and methods with a line that contains only ---.</p>
+        <p className="cv-panel__hint cv-field">{t("canvas.classHint")}</p>
       )}
 
       {firstText && (
         <>
           <div className="cv-field">
-            <label htmlFor="cv-fs">Font size</label>
+            <label htmlFor="cv-fs">{t("canvas.fontSize")}</label>
             <input
               id="cv-fs"
               type="number"
@@ -218,13 +220,13 @@ export function PropertiesPanel({
             />
           </div>
           <div className="cv-field">
-            <span id="cv-align-label">Text alignment</span>
+            <span id="cv-align-label">{t("canvas.textAlignment")}</span>
             <div className="cv-seg" role="group" aria-labelledby="cv-align-label">
               {(
                 [
-                  ["left", "Align left", <AlignLeftIcon key="l" />],
-                  ["center", "Align center", <AlignCenterIcon key="c" />],
-                  ["right", "Align right", <AlignRightIcon key="r" />],
+                  ["left", t("canvas.alignLeft"), <AlignLeftIcon key="l" />],
+                  ["center", t("canvas.alignCenter"), <AlignCenterIcon key="c" />],
+                  ["right", t("canvas.alignRight"), <AlignRightIcon key="r" />],
                 ] as const
               ).map(([value, label, icon]) => (
                 <button
@@ -246,12 +248,12 @@ export function PropertiesPanel({
 
       {firstLine && (
         <div className="cv-field">
-          <span id="cv-routing-label">Routing</span>
+          <span id="cv-routing-label">{t("canvas.routing")}</span>
           <div className="cv-seg cv-seg--text" role="group" aria-labelledby="cv-routing-label">
             {(
               [
-                ["straight", "Straight"],
-                ["orthogonal", "Orthogonal"],
+                ["straight", t("canvas.routingStraight")],
+                ["orthogonal", t("canvas.routingOrthogonal")],
               ] as const
             ).map(([value, label]) => (
               <button
@@ -272,11 +274,11 @@ export function PropertiesPanel({
               disabled={!connectors.some((c) => (c.waypoints?.length ?? 0) > 0)}
               onClick={actions.resetRoute}
             >
-              Reset route
+              {t("canvas.resetRoute")}
             </button>
           )}
           {firstLine.routing === "orthogonal" && (
-            <p className="cv-panel__hint">Drag a handle on the line to bend it.</p>
+            <p className="cv-panel__hint">{t("canvas.bendHint")}</p>
           )}
         </div>
       )}
@@ -284,11 +286,11 @@ export function PropertiesPanel({
       {firstLine && (
         <div className="cv-field cv-field--pair">
           <div>
-            <label htmlFor="cv-start">Start arrowhead</label>
+            <label htmlFor="cv-start">{t("canvas.startArrow")}</label>
             <ArrowSelect id="cv-start" value={firstLine.startArrow} onChange={(v) => actions.arrows({ startArrow: v })} />
           </div>
           <div>
-            <label htmlFor="cv-end">End arrowhead</label>
+            <label htmlFor="cv-end">{t("canvas.endArrow")}</label>
             <ArrowSelect id="cv-end" value={firstLine.endArrow} onChange={(v) => actions.arrows({ endArrow: v })} />
           </div>
         </div>
@@ -296,13 +298,13 @@ export function PropertiesPanel({
 
       {elements.length > 0 && (
         <div className="cv-field">
-          <span id="cv-group-label">Group</span>
+          <span id="cv-group-label">{t("canvas.group")}</span>
           <div className="cv-field__row cv-field__row--even" role="group" aria-labelledby="cv-group-label">
-            <button type="button" className="cv-btn" disabled={!groupable} title="Group (Ctrl+G)" onClick={actions.group}>
-              Group
+            <button type="button" className="cv-btn" disabled={!groupable} title={t("canvas.groupTitle")} onClick={actions.group}>
+              {t("canvas.group")}
             </button>
-            <button type="button" className="cv-btn" disabled={!grouped} title="Ungroup (Ctrl+Shift+G)" onClick={actions.ungroup}>
-              Ungroup
+            <button type="button" className="cv-btn" disabled={!grouped} title={t("canvas.ungroupTitle")} onClick={actions.ungroup}>
+              {t("canvas.ungroup")}
             </button>
           </div>
         </div>
@@ -310,17 +312,17 @@ export function PropertiesPanel({
 
       {elements.length > 0 && (
         <div className="cv-field">
-          <span id="cv-arrange-label">Arrange</span>
+          <span id="cv-arrange-label">{t("canvas.arrange")}</span>
           <div className="cv-field__row cv-field__row--even" role="group" aria-labelledby="cv-arrange-label">
             <button type="button" className="cv-btn" onClick={actions.front}>
-              Bring to front
+              {t("canvas.front")}
             </button>
             <button type="button" className="cv-btn" onClick={actions.back}>
-              Send to back
+              {t("canvas.back")}
             </button>
           </div>
           <button type="button" className="cv-btn cv-btn--danger" onClick={actions.remove}>
-            Delete
+            {t("canvas.delete")}
           </button>
         </div>
       )}
@@ -337,12 +339,13 @@ function ArrowSelect({
   value: ArrowHead;
   onChange(v: ArrowHead): void;
 }) {
+  const { t } = useI18n();
   return (
     <select id={id} name={id} value={value} onChange={(e) => onChange(e.target.value as ArrowHead)}>
-      <option value="none">None</option>
-      <option value="arrow">Arrow</option>
-      <option value="triangle">Triangle</option>
-      <option value="circle">Circle</option>
+      <option value="none">{t("canvas.arrowNone")}</option>
+      <option value="arrow">{t("canvas.arrowArrow")}</option>
+      <option value="triangle">{t("canvas.arrowTriangle")}</option>
+      <option value="circle">{t("canvas.arrowCircle")}</option>
     </select>
   );
 }

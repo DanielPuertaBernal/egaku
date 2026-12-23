@@ -1,7 +1,11 @@
 /* Diagram block in the document. */
 
+/* Previews are light drawings: they sit on white paper in both themes. */
 .diagram-block__frame {
   position: relative;
+  border: 1px solid var(--figure-line);
+  border-radius: 2px;
+  background: var(--figure-bg);
 }
 
 .diagram-block img {

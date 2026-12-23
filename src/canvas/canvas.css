@@ -110,12 +110,12 @@
 .cv-btn--primary {
   background: var(--ai);
   border-color: var(--ai);
-  color: #fff;
+  color: var(--on-ai);
   font-weight: 600;
 }
 
 .cv-btn--primary:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--ai) 84%, #000);
+  background: color-mix(in srgb, var(--ai) 86%, var(--on-ai));
 }
 
 .cv-btn--danger {
@@ -222,6 +222,9 @@
   -webkit-user-select: none;
 }
 
+/* The drawing surface is white paper in both themes (element colors are stored in the
+   document): it carries data-theme="light" so handles, guides and the text editor keep
+   the light tokens. */
 .cv-svg:focus-visible {
   outline-offset: -3px;
 }
@@ -425,7 +428,7 @@
   inset: 0;
   display: grid;
   place-items: center;
-  background: rgb(28 36 48 / 35%);
+  background: rgb(0 0 0 / 45%);
   overscroll-behavior: contain;
 }
 
@@ -661,4 +664,9 @@
 .cv-guide {
   stroke: var(--ai);
   pointer-events: none;
+}
+
+.cv-library__search input::placeholder {
+  color: var(--ink-muted);
+  opacity: 1;
 }

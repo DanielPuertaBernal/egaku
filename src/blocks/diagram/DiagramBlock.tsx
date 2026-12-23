@@ -9,6 +9,7 @@ import { useRef, useState } from "react";
 import { useSession } from "../../app/session";
 import { CanvasEditor } from "../../canvas/CanvasEditor";
 import { previewUrl } from "../../format/api";
+import { useI18n } from "../../i18n";
 import type { DiagramAttrs } from "../../format/types";
 import "./diagram.css";
 
@@ -45,6 +46,7 @@ type PreviewState = "loading" | "ready" | "empty";
 
 function DiagramView({ node, selected }: ReactNodeViewProps) {
   const { sessionId, readOnly } = useSession();
+  const { t } = useI18n();
   const attrs = node.attrs as DiagramAttrs;
   const [open, setOpen] = useState(false);
   const [version, setVersion] = useState(0);
@@ -64,13 +66,13 @@ function DiagramView({ node, selected }: ReactNodeViewProps) {
       <div className="block__frame diagram-block__frame">
         {preview === "empty" ? (
           <div className="diagram-block__empty" data-export-ignore>
-            <strong>Empty diagram</strong>
-            <span>{readOnly ? "This diagram has no content." : "Double-click it or press Edit diagram to draw."}</span>
+            <strong>{t("canvas.blockEmptyTitle")}</strong>
+            <span>{readOnly ? t("canvas.blockEmptyReadOnly") : t("canvas.blockEmptyEditable")}</span>
           </div>
         ) : (
           <img
             src={bustCache(previewUrl(sessionId, attrs.id), version)}
-            alt="Diagram preview"
+            alt={t("canvas.blockPreviewAlt")}
             style={attrs.width ? { width: attrs.width } : undefined}
             draggable={false}
             onLoad={() => setPreview("ready")}
@@ -85,7 +87,7 @@ function DiagramView({ node, selected }: ReactNodeViewProps) {
             data-export-ignore
             onClick={openEditor}
           >
-            Edit diagram
+            {t("canvas.blockEdit")}
           </button>
         )}
       </div>

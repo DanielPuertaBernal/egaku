@@ -15,6 +15,7 @@ import { createPortal } from "react-dom";
 
 import { useSession } from "../app/session";
 import { addAsset, assetUrl, getCanvas, putCanvas } from "../format/api";
+import { describeError, useI18n, type T } from "../i18n";
 import type { Canvas, ConnectorEnd } from "../format/types";
 import { parseClipboard, serializeClipboard, type ClipboardPayload } from "./clipboard";
 import {
@@ -134,13 +135,13 @@ const DRAG_THRESHOLD = 3;
 const TEXT_SIZE = { w: 200, h: 32 };
 /** How close, in screen pixels, the cursor must be to a side midpoint to snap to it. */
 const SNAP_RADIUS = 12;
-const TOOLS: { tool: Tool; label: string; key: string; icon: ReactElement }[] = [
-  { tool: "select", label: "Select", key: "V", icon: <SelectIcon /> },
-  { tool: "basic.rect", label: "Rectangle", key: "R", icon: <RectIcon /> },
-  { tool: "basic.ellipse", label: "Ellipse", key: "O", icon: <EllipseIcon /> },
-  { tool: "basic.diamond", label: "Diamond", key: "D", icon: <DiamondIcon /> },
-  { tool: "text", label: "Text", key: "T", icon: <TextIcon /> },
-  { tool: "line", label: "Line", key: "L", icon: <LineIcon /> },
+const TOOLS: { tool: Tool; label: Parameters<T>[0]; key: string; icon: ReactElement }[] = [
+  { tool: "select", label: "canvas.toolSelect", key: "V", icon: <SelectIcon /> },
+  { tool: "basic.rect", label: "canvas.toolRectangle", key: "R", icon: <RectIcon /> },
+  { tool: "basic.ellipse", label: "canvas.toolEllipse", key: "O", icon: <EllipseIcon /> },
+  { tool: "basic.diamond", label: "canvas.toolDiamond", key: "D", icon: <DiamondIcon /> },
+  { tool: "text", label: "canvas.toolText", key: "T", icon: <TextIcon /> },
+  { tool: "line", label: "canvas.toolLine", key: "L", icon: <LineIcon /> },
 ];
 const TOOL_KEYS: Record<string, Tool> = { v: "select", r: "basic.rect", o: "basic.ellipse", d: "basic.diamond", t: "text", l: "line" };
 
@@ -171,6 +172,9 @@ export interface CanvasEditorProps {
 
 export function CanvasEditor({ diagramId, onClose }: CanvasEditorProps) {
   const { sessionId, markDirty } = useSession();
+  const { t } = useI18n();
+  const tRef = useRef(t);
+  tRef.current = t;
 
   const rootRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
@@ -244,7 +248,7 @@ export function CanvasEditor({ diagramId, onClose }: CanvasEditorProps) {
       })
       .catch((e) => {
         if (cancelled) return;
-        setError(`Could not load the diagram. Close the editor and try again. ${String(e)}`);
+        setError(tRef.current("canvas.loadFailed", { detail: describeError(e, tRef.current) }));
         setStatus("error");
       });
     return () => {
@@ -431,7 +435,7 @@ export function CanvasEditor({ diagramId, onClose }: CanvasEditorProps) {
         setSelection([id]);
         setTool("select");
       } catch (e) {
-        setError(`Could not add the image. Try a different file. ${String(e)}`);
+        setError(tRef.current("canvas.imageFailed", { detail: describeError(e, tRef.current) }));
       }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -943,7 +947,7 @@ export function CanvasEditor({ diagramId, onClose }: CanvasEditorProps) {
       markDirty();
       onClose(true);
     } catch (e) {
-      setError(`Could not save the diagram. Press Done to try again. ${String(e)}`);
+      setError(t("canvas.saveFailed", { detail: describeError(e, t) }));
       setSaving(false);
     }
   };
@@ -994,14 +998,26 @@ export function CanvasEditor({ diagramId, onClose }: CanvasEditorProps) {
   const editBox =
     editing && editingEl && (editingEl.type === "shape" || editingEl.type === "text") ? editingEl : null;
 
+  const activeTool = TOOLS.find((entry) => entry.tool === tool);
+  const toolAnnouncement = activeTool
+    ? t("canvas.announceTool", { tool: t(activeTool.label) })
+    : t("canvas.announceDraw");
   const announcement = editing
     ? ""
     : tool !== "select"
-      ? `${TOOLS.find((t) => t.tool === tool)?.label ?? "Draw"} tool`
+      ? toolAnnouncement
       : selection.length > 1
-        ? `${selection.length} elements selected`
+        ? t("canvas.announceMany", { count: selection.length })
         : single
-          ? `${single.type === "connector" ? "Line" : single.type === "shape" ? "Shape" : single.type === "text" ? "Text" : "Image"} selected`
+          ? t(
+              single.type === "connector"
+                ? "canvas.announceLine"
+                : single.type === "shape"
+                  ? "canvas.announceShape"
+                  : single.type === "text"
+                    ? "canvas.announceText"
+                    : "canvas.announceImage",
+            )
           : "";
   const cursor = spaceDown ? "grab" : tool !== "select" ? "crosshair" : "default";
 
@@ -1023,40 +1039,40 @@ export function CanvasEditor({ diagramId, onClose }: CanvasEditorProps) {
     >
       <header className="cv-bar" inert={confirmDiscard}>
         <button ref={cancelRef} type="button" className="cv-btn" onClick={cancel}>
-          Cancel
+          {t("canvas.cancel")}
         </button>
         <h1 id="cv-title" className="cv-bar__title">
-          Edit diagram
+          {t("canvas.title")}
         </h1>
-        <div className="cv-bar__group" role="group" aria-label="History">
-          <button type="button" className="cv-icon" aria-label="Undo" title="Undo (Ctrl+Z)" disabled={!hist || hist.past.length === 0} onClick={doUndo}>
+        <div className="cv-bar__group" role="group" aria-label={t("canvas.history")}>
+          <button type="button" className="cv-icon" aria-label={t("canvas.undo")} title={t("canvas.undoTitle")} disabled={!hist || hist.past.length === 0} onClick={doUndo}>
             <UndoIcon />
           </button>
-          <button type="button" className="cv-icon" aria-label="Redo" title="Redo (Ctrl+Shift+Z)" disabled={!hist || hist.future.length === 0} onClick={doRedo}>
+          <button type="button" className="cv-icon" aria-label={t("canvas.redo")} title={t("canvas.redoTitle")} disabled={!hist || hist.future.length === 0} onClick={doRedo}>
             <RedoIcon />
           </button>
         </div>
-        <div className="cv-bar__group" role="group" aria-label="Zoom">
-          <button type="button" className="cv-icon" aria-label="Zoom out" title="Zoom out" onClick={() => zoomAt(1 / 1.25, stage.w / 2, stage.h / 2)}>
+        <div className="cv-bar__group" role="group" aria-label={t("canvas.zoom")}>
+          <button type="button" className="cv-icon" aria-label={t("canvas.zoomOut")} title={t("canvas.zoomOut")} onClick={() => zoomAt(1 / 1.25, stage.w / 2, stage.h / 2)}>
             <ZoomOutIcon />
           </button>
-          <span className="cv-bar__zoom" title="Zoom level">
+          <span className="cv-bar__zoom" title={t("canvas.zoomLevel")}>
             {Math.round(z * 100)}%
           </span>
-          <button type="button" className="cv-icon" aria-label="Zoom in" title="Zoom in" onClick={() => zoomAt(1.25, stage.w / 2, stage.h / 2)}>
+          <button type="button" className="cv-icon" aria-label={t("canvas.zoomIn")} title={t("canvas.zoomIn")} onClick={() => zoomAt(1.25, stage.w / 2, stage.h / 2)}>
             <ZoomInIcon />
           </button>
-          <button type="button" className="cv-icon" aria-label="Fit to content" title="Fit to content" onClick={() => present && fitTo(present)}>
+          <button type="button" className="cv-icon" aria-label={t("canvas.fit")} title={t("canvas.fit")} onClick={() => present && fitTo(present)}>
             <FitIcon />
           </button>
         </div>
-        <div className="cv-bar__group" role="group" aria-label="Snapping">
+        <div className="cv-bar__group" role="group" aria-label={t("canvas.snapping")}>
           <button
             type="button"
             className="cv-icon"
-            aria-label="Snap to grid"
+            aria-label={t("canvas.snapGrid")}
             aria-pressed={gridSnap}
-            title={gridSnap ? "Snap to grid: on (hold Alt to move freely)" : "Snap to grid: off"}
+            title={gridSnap ? t("canvas.snapGridOn") : t("canvas.snapGridOff")}
             onClick={toggleGridSnap}
           >
             <GridSnapIcon />
@@ -1069,32 +1085,32 @@ export function CanvasEditor({ diagramId, onClose }: CanvasEditorProps) {
           </span>
         )}
         <button type="button" className="cv-btn cv-btn--primary" onClick={done} disabled={status !== "ready" || saving}>
-          {saving ? "Saving…" : "Done"}
+          {saving ? t("canvas.saving") : t("canvas.done")}
         </button>
       </header>
 
       <div className={libraryOpen ? "cv-body cv-body--library" : "cv-body"} inert={confirmDiscard}>
-        <nav className="cv-rail" aria-label="Tools">
-          {TOOLS.map((t) => (
+        <nav className="cv-rail" aria-label={t("canvas.tools")}>
+          {TOOLS.map((entry) => (
             <button
-              key={t.tool}
+              key={entry.tool}
               type="button"
               className="cv-icon cv-icon--tool"
-              aria-label={t.label}
-              aria-pressed={tool === t.tool}
-              title={`${t.label} (${t.key})`}
-              onClick={() => setTool(t.tool)}
+              aria-label={t(entry.label)}
+              aria-pressed={tool === entry.tool}
+              title={`${t(entry.label)} (${entry.key})`}
+              onClick={() => setTool(entry.tool)}
             >
-              {t.icon}
+              {entry.icon}
             </button>
           ))}
           <span className="cv-rail__sep" role="separator" />
           <button
             type="button"
             className="cv-icon cv-icon--tool"
-            aria-label="Shape libraries"
+            aria-label={t("canvas.libraries")}
             aria-pressed={libraryOpen}
-            title="Shape libraries"
+            title={t("canvas.libraries")}
             onClick={() => setLibraryOpen((o) => !o)}
           >
             <LibraryIcon />
@@ -1102,8 +1118,8 @@ export function CanvasEditor({ diagramId, onClose }: CanvasEditorProps) {
           <button
             type="button"
             className="cv-icon cv-icon--tool"
-            aria-label="Image"
-            title="Insert image (or paste one)"
+            aria-label={t("canvas.image")}
+            title={t("canvas.insertImage")}
             onClick={() => fileRef.current?.click()}
           >
             <ImageIcon />
@@ -1113,14 +1129,14 @@ export function CanvasEditor({ diagramId, onClose }: CanvasEditorProps) {
             type="file"
             hidden
             tabIndex={-1}
-            aria-label="Choose an image file"
+            aria-label={t("canvas.chooseImage")}
             accept={IMAGE_TYPES.join(",")}
             data-testid="cv-file"
             onChange={(e) => {
               const file = e.target.files?.[0];
               e.target.value = "";
               if (file && isImageType(file.type)) void insertImage(file);
-              else if (file) setError("Use a PNG, JPEG, GIF, or WebP image.");
+              else if (file) setError(t("canvas.imageTypeError"));
             }}
           />
         </nav>
@@ -1128,14 +1144,15 @@ export function CanvasEditor({ diagramId, onClose }: CanvasEditorProps) {
         {libraryOpen && <ShapeLibrary onPlace={placeShape} isOverStage={isOverStage} />}
 
         <div className="cv-stage" ref={stageRef} style={{ cursor }}>
-          {status === "loading" && <p className="cv-stage__msg">Loading diagram…</p>}
+          {status === "loading" && <p className="cv-stage__msg">{t("canvas.loading")}</p>}
           {status === "error" && <p className="cv-stage__msg">{error}</p>}
           {displayCanvas && (
             <svg
               ref={svgRef}
               className="cv-svg"
+              data-theme="light"
               role="group"
-              aria-label="Diagram canvas"
+              aria-label={t("canvas.canvasLabel")}
               aria-describedby="cv-canvas-hint"
               tabIndex={0}
               onPointerDown={onPointerDown}
@@ -1324,13 +1341,14 @@ export function CanvasEditor({ diagramId, onClose }: CanvasEditorProps) {
             </svg>
           )}
           <p id="cv-canvas-hint" className="cv-sr">
-            Press Tab to step through the elements, arrow keys to move the selection, Delete to remove it.
+            {t("canvas.canvasHint")}
           </p>
           {editing && editBox && (
             <textarea
               ref={editRef}
               className="cv-edit"
-              aria-label="Element text"
+              data-theme="light"
+              aria-label={t("canvas.elementText")}
               name="element-text"
               autoComplete="off"
               value={editing.value}
@@ -1362,14 +1380,14 @@ export function CanvasEditor({ diagramId, onClose }: CanvasEditorProps) {
       {confirmDiscard && (
         <div className="cv-scrim">
           <div className="cv-confirm" role="alertdialog" aria-modal="true" aria-labelledby="cv-confirm-title" aria-describedby="cv-confirm-desc">
-            <h2 id="cv-confirm-title">Discard your changes?</h2>
-            <p id="cv-confirm-desc">The diagram will go back to how it was when you opened it.</p>
+            <h2 id="cv-confirm-title">{t("canvas.discardTitle")}</h2>
+            <p id="cv-confirm-desc">{t("canvas.discardBody")}</p>
             <div className="cv-confirm__actions">
               <button type="button" className="cv-btn" autoFocus onClick={() => setConfirmDiscard(false)}>
-                Keep editing
+                {t("canvas.keepEditing")}
               </button>
               <button type="button" className="cv-btn cv-btn--danger" onClick={() => onClose(false)}>
-                Discard changes
+                {t("canvas.discard")}
               </button>
             </div>
           </div>

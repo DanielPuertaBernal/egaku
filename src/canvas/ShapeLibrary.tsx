@@ -1,5 +1,7 @@
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 
+import { useI18n } from "../i18n";
+import { shapeText } from "./shapeText";
 import { getShape, shapesByLibrary, type LibraryId, type ShapeDef } from "./shapes";
 
 const PREVIEW_W = 56;
@@ -44,6 +46,8 @@ export interface ShapeLibraryProps {
 
 /** The searchable shape libraries. Click places a shape at the center of the view; drag drops it. */
 export function ShapeLibrary({ onPlace, isOverStage }: ShapeLibraryProps) {
+  const { t } = useI18n();
+  const texts = useMemo(() => shapeText(t), [t]);
   const [query, setQuery] = useState("");
   const [collapsed, setCollapsed] = useState<Set<LibraryId>>(new Set());
   const [ghost, setGhost] = useState<{ key: string; x: number; y: number } | null>(null);
@@ -54,7 +58,7 @@ export function ShapeLibrary({ onPlace, isOverStage }: ShapeLibraryProps) {
   onPlaceRef.current = onPlace;
   overRef.current = isOverStage;
 
-  const groups = shapesByLibrary(query);
+  const groups = shapesByLibrary(query, texts);
   const searching = query.trim() !== "";
 
   useEffect(() => {
@@ -96,15 +100,15 @@ export function ShapeLibrary({ onPlace, isOverStage }: ShapeLibraryProps) {
   const ghostDef = ghost ? getShape(ghost.key) : undefined;
 
   return (
-    <aside className="cv-library" aria-label="Shape libraries">
+    <aside className="cv-library" aria-label={t("canvas.libraries")}>
       <div className="cv-library__search">
         <input
           type="search"
-          aria-label="Search shapes"
+          aria-label={t("canvas.searchLabel")}
           name="shape-search"
           autoComplete="off"
           spellCheck={false}
-          placeholder="Search shapes…"
+          placeholder={t("canvas.searchPlaceholder")}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={(e) => {
@@ -117,7 +121,7 @@ export function ShapeLibrary({ onPlace, isOverStage }: ShapeLibraryProps) {
         />
       </div>
       <div className="cv-library__list">
-        {groups.length === 0 && <p className="cv-library__empty" role="status">No shapes match “{query.trim()}”.</p>}
+        {groups.length === 0 && <p className="cv-library__empty" role="status">{t("canvas.searchEmpty", { query: query.trim() })}</p>}
         {groups.map(({ library, shapes }) => {
           const open = searching || !collapsed.has(library.id);
           return (
@@ -150,7 +154,7 @@ export function ShapeLibrary({ onPlace, isOverStage }: ShapeLibraryProps) {
                         type="button"
                         className="cv-shape"
                         data-shape={s.key}
-                        title={`${s.label}: ${s.description}`}
+                        title={`${texts.label(s)}: ${texts.description(s)}`}
                         onPointerDown={(e) => startDrag(e, s.key)}
                         onClick={() => {
                           if (suppressClick.current) {
@@ -161,7 +165,7 @@ export function ShapeLibrary({ onPlace, isOverStage }: ShapeLibraryProps) {
                         }}
                       >
                         <ShapePreview def={s} />
-                        <span className="cv-shape__label">{s.label}</span>
+                        <span className="cv-shape__label">{texts.label(s)}</span>
                       </button>
                     </li>
                   ))}

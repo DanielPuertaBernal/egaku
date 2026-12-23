@@ -653,17 +653,36 @@ export function isKnownShape(key: string): boolean {
   return BY_KEY.has(key);
 }
 
-/** Shapes grouped by library, in library order, filtered by a search string. */
-export function shapesByLibrary(query: string): { library: { id: LibraryId; label: string }; shapes: ShapeDef[] }[] {
-  const q = query.trim().toLowerCase();
+/** Lowercase without accents, so "decision" finds "Decisión". */
+const fold = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+
+/** Texts shown for shapes and libraries; the registry's English text is the default. */
+export interface ShapeTexts {
+  label(def: ShapeDef): string;
+  description(def: ShapeDef): string;
+  library(id: LibraryId): string;
+}
+
+/**
+ * Shapes grouped by library, in library order, filtered by a search string. A shape matches on
+ * its label in the current language, its English label, its key, its description and its library.
+ */
+export function shapesByLibrary(
+  query: string,
+  texts?: ShapeTexts,
+): { library: { id: LibraryId; label: string }; shapes: ShapeDef[] }[] {
+  const q = fold(query.trim());
   const out: { library: { id: LibraryId; label: string }; shapes: ShapeDef[] }[] = [];
   for (const library of LIBRARIES) {
+    const libraryLabel = texts ? texts.library(library.id) : library.label;
     const shapes = SHAPES.filter((s) => {
       if (s.library !== library.id) return false;
       if (!q) return true;
-      return [s.label, s.key, s.description, library.label].some((t) => t.toLowerCase().includes(q));
+      const haystack = [s.label, s.key, s.description, library.label, libraryLabel];
+      if (texts) haystack.push(texts.label(s), texts.description(s));
+      return haystack.some((t) => fold(t).includes(q));
     });
-    if (shapes.length > 0) out.push({ library, shapes });
+    if (shapes.length > 0) out.push({ library: { id: library.id, label: libraryLabel }, shapes });
   }
   return out;
 }
