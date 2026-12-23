@@ -48,6 +48,8 @@ export const app = defineMessages({
     diagramTitle: "Insert a diagram",
     chart: "Chart",
     chartTitle: "Insert a chart",
+    table: "Table",
+    tableTitle: "Insert a table",
 
     export: "Export",
     exportMarkdown: "Markdown",
@@ -115,6 +117,8 @@ export const app = defineMessages({
     diagramTitle: "Insertar un diagrama",
     chart: "Gráfico",
     chartTitle: "Insertar un gráfico",
+    table: "Tabla",
+    tableTitle: "Insertar una tabla",
 
     export: "Exportar",
     exportMarkdown: "Markdown",
