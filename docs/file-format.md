@@ -127,6 +127,14 @@ Each canvas has its own undo history because it is edited in its own view.
 }
 ```
 
+`startArrow` and `endArrow` accept these values:
+
+- General: `none`, `arrow`, `triangle`, `circle`
+- UML: `triangleOpen` (inheritance), `diamond` (composition), `diamondOpen` (aggregation)
+- Entity-relationship crow's foot: `one`, `onlyOne`, `zeroOrOne`, `many`, `oneOrMany`, `zeroOrMany`
+
+New values are added over time. A reader that meets a value it does not know draws `none`.
+
 Element types are `shape`, `image`, `text`, and `connector`. `order` is the z-order, from back to front.
 
 Any element may carry `"groupId": "grp_<ulid>"`. Elements with the same `groupId` are selected, moved, and copied together. Groups do not nest in v2.

@@ -270,6 +270,8 @@ export function arrowSize(strokeWidth: number): number {
   return Math.max(10, strokeWidth * 4);
 }
 
+const END_FILL = "#ffffff";
+
 function arrowHeadNode(kind: ArrowHead, tip: Point, from: Point, stroke: string, sw: number): SvgNode | null {
   if (kind === "none") return null;
   let dx = tip[0] - from[0];
@@ -280,10 +282,14 @@ function arrowHeadNode(kind: ArrowHead, tip: Point, from: Point, stroke: string,
   const s = arrowSize(sw);
   const nx = -dy;
   const ny = dx;
-  const bx = tip[0] - dx * s;
-  const by = tip[1] - dy * s;
-  const a: Point = [bx + nx * s * 0.45, by + ny * s * 0.45];
-  const b: Point = [bx - nx * s * 0.45, by - ny * s * 0.45];
+  // A point `back` units behind the tip along the line, `side` units to its left.
+  const at = (back: number, side = 0): Point => [
+    tip[0] - dx * back + nx * side,
+    tip[1] - dy * back + ny * side,
+  ];
+  const pt = (p: Point) => `${p[0]},${p[1]}`;
+  const a = at(s, s * 0.45);
+  const b = at(s, -s * 0.45);
   if (kind === "arrow") {
     return node("path", {
       d: `M ${a[0]} ${a[1]} L ${tip[0]} ${tip[1]} L ${b[0]} ${b[1]}`,
@@ -303,12 +309,80 @@ function arrowHeadNode(kind: ArrowHead, tip: Point, from: Point, stroke: string,
       "stroke-linejoin": "round",
     });
   }
-  return node("circle", {
-    cx: tip[0] - dx * s * 0.4,
-    cy: tip[1] - dy * s * 0.4,
-    r: s * 0.4,
-    fill: stroke,
-  });
+  if (kind === "circle") {
+    return node("circle", {
+      cx: tip[0] - dx * s * 0.4,
+      cy: tip[1] - dy * s * 0.4,
+      r: s * 0.4,
+      fill: stroke,
+    });
+  }
+
+  // Relationship markers: one solid group, never dashed.
+  const stroked = { stroke, "stroke-width": sw, "stroke-linejoin": "miter", "stroke-linecap": "butt" };
+  const w = s * 0.45;
+  const bar = (back: number) => {
+    const p = at(back, w);
+    const q = at(back, -w);
+    return node("line", { x1: p[0], y1: p[1], x2: q[0], y2: q[1], ...stroked });
+  };
+  const ring = (back: number) => {
+    const c = at(back);
+    return node("circle", { cx: c[0], cy: c[1], r: s * 0.3, fill: END_FILL, ...stroked });
+  };
+  const foot = () => {
+    const apex = at(s);
+    const l = at(0, w);
+    const r = at(0, -w);
+    return node("path", {
+      d: `M ${pt(apex)} L ${pt(l)} M ${pt(apex)} L ${pt(tip)} M ${pt(apex)} L ${pt(r)}`,
+      fill: "none",
+      ...stroked,
+    });
+  };
+  const diamond = (fill: string) => {
+    const mid = s * 0.8;
+    return node("polygon", {
+      points: [tip, at(mid, s * 0.35), at(mid * 2), at(mid, -s * 0.35)].map(pt).join(" "),
+      fill,
+      ...stroked,
+    });
+  };
+
+  let parts: SvgNode[];
+  switch (kind) {
+    case "triangleOpen":
+      parts = [node("polygon", { points: [tip, a, b].map(pt).join(" "), fill: END_FILL, ...stroked })];
+      break;
+    case "diamond":
+      parts = [diamond(stroke)];
+      break;
+    case "diamondOpen":
+      parts = [diamond(END_FILL)];
+      break;
+    case "one":
+      parts = [bar(s * 0.5)];
+      break;
+    case "onlyOne":
+      parts = [bar(s * 0.4), bar(s * 0.85)];
+      break;
+    case "zeroOrOne":
+      parts = [bar(s * 0.4), ring(s * 1.0)];
+      break;
+    case "many":
+      parts = [foot()];
+      break;
+    case "oneOrMany":
+      parts = [foot(), bar(s * 1.2)];
+      break;
+    case "zeroOrMany":
+      parts = [foot(), ring(s * 1.4)];
+      break;
+    default:
+      // A value written by a newer version: draw no end rather than guess.
+      return null;
+  }
+  return node("g", { "data-end": kind }, parts);
 }
 
 function connectorNodes(canvas: Canvas, el: ConnectorElement): SvgNode[] {

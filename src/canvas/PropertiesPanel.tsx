@@ -356,10 +356,25 @@ function ArrowSelect({
   const { t } = useI18n();
   return (
     <select id={id} name={id} value={value} onChange={(e) => onChange(e.target.value as ArrowHead)}>
-      <option value="none">{t("canvas.arrowNone")}</option>
-      <option value="arrow">{t("canvas.arrowArrow")}</option>
-      <option value="triangle">{t("canvas.arrowTriangle")}</option>
-      <option value="circle">{t("canvas.arrowCircle")}</option>
+      <optgroup label={t("canvas.arrowGroupGeneral")}>
+        <option value="none">{t("canvas.arrowNone")}</option>
+        <option value="arrow">{t("canvas.arrowArrow")}</option>
+        <option value="triangle">{t("canvas.arrowTriangle")}</option>
+        <option value="circle">{t("canvas.arrowCircle")}</option>
+      </optgroup>
+      <optgroup label={t("canvas.arrowGroupUml")}>
+        <option value="triangleOpen">{t("canvas.arrowTriangleOpen")}</option>
+        <option value="diamond">{t("canvas.arrowDiamond")}</option>
+        <option value="diamondOpen">{t("canvas.arrowDiamondOpen")}</option>
+      </optgroup>
+      <optgroup label={t("canvas.arrowGroupEr")}>
+        <option value="one">{t("canvas.arrowOne")}</option>
+        <option value="onlyOne">{t("canvas.arrowOnlyOne")}</option>
+        <option value="zeroOrOne">{t("canvas.arrowZeroOrOne")}</option>
+        <option value="many">{t("canvas.arrowMany")}</option>
+        <option value="oneOrMany">{t("canvas.arrowOneOrMany")}</option>
+        <option value="zeroOrMany">{t("canvas.arrowZeroOrMany")}</option>
+      </optgroup>
     </select>
   );
 }
