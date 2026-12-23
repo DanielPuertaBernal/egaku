@@ -13,7 +13,7 @@ import { PropertiesPanel, type PanelActions } from "./PropertiesPanel";
 import { renderCanvasSvg } from "./render";
 import { shapeText } from "./shapeText";
 import { ShapeLibrary } from "./ShapeLibrary";
-import { SHAPES, shapesByLibrary } from "./shapes";
+import { LIBRARIES, SHAPES, shapesByLibrary } from "./shapes";
 
 vi.mock("../app/session", () => ({
   useSession: () => ({ sessionId: "s", readOnly: false, markDirty: () => {} }),
@@ -42,8 +42,13 @@ describe("shape texts", () => {
     for (const t of [en, es]) {
       for (const s of SHAPES) {
         const id = s.key.replace(/\./g, "_");
-        expect(t.has(`canvas.shape_${id}`), `${t.locale} label ${s.key}`).toBe(true);
-        expect(t.has(`canvas.shapeHint_${id}`), `${t.locale} hint ${s.key}`).toBe(true);
+        expect(t.has(`shapes.shape_${id}`), `${t.locale} label ${s.key}`).toBe(true);
+        expect(t.has(`shapes.shapeHint_${id}`), `${t.locale} hint ${s.key}`).toBe(true);
+      }
+    }
+    for (const t of [en, es]) {
+      for (const library of LIBRARIES) {
+        expect(t.has(`shapes.library_${library.id}`), `${t.locale} library ${library.id}`).toBe(true);
       }
     }
     const text = shapeText(es);
