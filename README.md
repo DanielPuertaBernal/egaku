@@ -43,7 +43,8 @@ The seal next to the document name is filled when everything is saved and outlin
 In the diagram editor:
 
 - **Shapes:** pick them from the library panel (searchable), click to place or drag onto the canvas. See [docs/shapes.md](docs/shapes.md).
-- **Connectors:** draw a line from one shape to another; its ends stick to the shapes and follow them. Switch between straight and orthogonal routes in the panel and drag the handles on a line to bend it.
+- **Connectors:** draw a line from one shape to another; its ends stick to the shapes and follow them. The line tool stays on after each line, so you can connect several shapes in a row; press Esc to finish. Switch between straight and orthogonal routes in the panel and drag the handles on a line to bend it.
+- **Line style:** shapes and connectors can be solid, dashed, or dotted (panel, "Line style").
 - **Shortcuts:** V select, R rectangle, O ellipse, D diamond, T text, L line; Ctrl+G group, Ctrl+Shift+G ungroup; Ctrl+C / Ctrl+X / Ctrl+V / Ctrl+D copy, cut, paste, duplicate; Delete removes; Ctrl+Z / Ctrl+Shift+Z undo and redo; arrow keys nudge (Shift for 10 px); Ctrl+wheel zooms, wheel or Space+drag pans.
 - **Rotation and snapping:** drag the round handle above a shape to rotate it (Shift for 15° steps). Moving, resizing and drawing snap to the grid and to other shapes' edges and centers; hold Alt to move freely.
 

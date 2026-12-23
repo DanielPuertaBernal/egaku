@@ -4,6 +4,7 @@ import type {
   CanvasElement,
   ConnectorElement,
   ImageElement,
+  LineDash,
   ShapeElement,
   TextElement,
 } from "../format/types";
@@ -12,7 +13,7 @@ import { expandGroups } from "./model";
 import { AlignCenterIcon, AlignLeftIcon, AlignRightIcon } from "./icons";
 
 export interface PanelActions {
-  style(patch: { fill?: string; stroke?: string; strokeWidth?: number }, coalesce: string): void;
+  style(patch: { fill?: string; stroke?: string; strokeWidth?: number; dash?: LineDash }, coalesce: string): void;
   text(patch: { fontSize?: number; align?: "left" | "center" | "right" }, coalesce: string): void;
   arrows(patch: { startArrow?: ArrowHead; endArrow?: ArrowHead }): void;
   rotate(degrees: number, coalesce: string): void;
@@ -191,6 +192,19 @@ export function PropertiesPanel({
                 if (Number.isFinite(v) && v >= 0) actions.style({ strokeWidth: Math.min(v, 24) }, "sw");
               }}
             />
+          </div>
+          <div className="cv-field">
+            <label htmlFor="cv-dash">{t("canvas.lineStyle")}</label>
+            <select
+              id="cv-dash"
+              name="line-style"
+              value={firstStroked.style.dash ?? "solid"}
+              onChange={(e) => actions.style({ dash: e.target.value as LineDash }, "dash")}
+            >
+              <option value="solid">{t("canvas.lineSolid")}</option>
+              <option value="dashed">{t("canvas.lineDashed")}</option>
+              <option value="dotted">{t("canvas.lineDotted")}</option>
+            </select>
           </div>
         </>
       )}

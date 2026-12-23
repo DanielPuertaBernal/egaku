@@ -87,9 +87,13 @@ export interface Groupable {
   groupId?: string;
 }
 
+/** How a stroke is drawn. Absent means `solid`. */
+export type LineDash = "solid" | "dashed" | "dotted";
+
 export interface Stroke {
   stroke: string;
   strokeWidth: number;
+  dash?: LineDash;
 }
 
 export interface TextContent {

@@ -7,6 +7,7 @@ import type {
   Canvas,
   CanvasElement,
   ConnectorElement,
+  LineDash,
   ShapeElement,
   TextContent,
   TextElement,
@@ -106,7 +107,16 @@ function textNode(
 
 // ── Shapes ──────────────────────────────────────────────────────────────
 
-type Paint = { fill: string; stroke: string; "stroke-width": number };
+type DashAttrs = { "stroke-dasharray"?: string; "stroke-linecap"?: string };
+type Paint = { fill: string; stroke: string; "stroke-width": number } & DashAttrs;
+
+/** Dash pattern scaled to the stroke width. Dots use square caps so they stay dots. */
+export function dashAttrs(dash: LineDash | undefined, strokeWidth: number): DashAttrs {
+  const sw = Math.max(strokeWidth, 1);
+  if (dash === "dashed") return { "stroke-dasharray": `${sw * 4} ${sw * 3}` };
+  if (dash === "dotted") return { "stroke-dasharray": `${sw} ${sw * 2}`, "stroke-linecap": "butt" };
+  return {};
+}
 
 function primitiveNode(def: ShapeDef, el: ShapeElement, paint: Paint): SvgNode {
   const { x, y, w, h } = el;
@@ -165,6 +175,7 @@ function shapeNodes(el: ShapeElement): SvgNode[] {
     fill: el.style?.fill ?? "none",
     stroke: el.style?.stroke ?? "none",
     "stroke-width": el.style?.strokeWidth ?? 1,
+    ...dashAttrs(el.style?.dash, el.style?.strokeWidth ?? 1),
   };
   const { x, y, w, h } = el;
   const def = getShape(el.shape);
@@ -184,9 +195,10 @@ function shapeNodes(el: ShapeElement): SvgNode[] {
   if (def.primitive) {
     out.push(primitiveNode(def, el, paint));
   } else {
-    const parts: SvgNode[] = [node("path", { d: def.outline(w, h), ...paint, ...FINE })];
+    const { fill: _fill, ...line } = paint;
+    const parts: SvgNode[] = [node("path", { d: def.outline(w, h), ...FINE, ...paint })];
     for (const d of def.details?.(w, h) ?? []) {
-      parts.push(node("path", { d, fill: "none", stroke: paint.stroke, "stroke-width": paint["stroke-width"], ...FINE }));
+      parts.push(node("path", { d, ...FINE, ...line, fill: "none" }));
     }
     out.push(node("g", { transform: `translate(${x} ${y})` }, parts));
   }
@@ -305,7 +317,15 @@ function connectorNodes(canvas: Canvas, el: ConnectorElement): SvgNode[] {
   const sw = el.style?.strokeWidth ?? 2;
   const d = pts.map((p, i) => `${i === 0 ? "M" : "L"} ${p[0]} ${p[1]}`).join(" ");
   const out: SvgNode[] = [
-    node("path", { d, fill: "none", stroke, "stroke-width": sw, "stroke-linejoin": "round", "stroke-linecap": "round" }),
+    node("path", {
+      d,
+      fill: "none",
+      stroke,
+      "stroke-width": sw,
+      "stroke-linejoin": "round",
+      "stroke-linecap": "round",
+      ...dashAttrs(el.style?.dash, sw),
+    }),
   ];
   const n = pts.length;
   const end = arrowHeadNode(el.endArrow ?? "none", pts[n - 1], pts[n - 2], stroke, sw);

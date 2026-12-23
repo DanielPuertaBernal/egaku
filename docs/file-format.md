@@ -113,7 +113,7 @@ Each canvas has its own undo history because it is edited in its own view.
       "to": { "point": [400, 120] },
       "routing": "straight",
       "waypoints": [],
-      "style": { "stroke": "#333333", "strokeWidth": 2 },
+      "style": { "stroke": "#333333", "strokeWidth": 2, "dash": "dashed" },
       "startArrow": "none",
       "endArrow": "arrow"
     },
@@ -132,6 +132,8 @@ Element types are `shape`, `image`, `text`, and `connector`. `order` is the z-or
 Any element may carry `"groupId": "grp_<ulid>"`. Elements with the same `groupId` are selected, moved, and copied together. Groups do not nest in v2.
 
 `rotation` is in degrees, clockwise, around the element's center.
+
+The `style` of shapes and connectors may carry `"dash"`: `"solid"`, `"dashed"`, or `"dotted"`. It is optional: when it is absent, the line is solid, so files written before it existed read unchanged.
 
 The shape keys of each library are listed in [shapes.md](shapes.md).
 
