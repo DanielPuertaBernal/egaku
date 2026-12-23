@@ -18,6 +18,18 @@ body,
   margin: 0;
 }
 
+html {
+  color-scheme: light;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* No rubber-band scrolling of the page itself with a mouse or trackpad; the desk scrolls. */
+@media (pointer: fine) {
+  html {
+    overscroll-behavior: none;
+  }
+}
+
 body {
   background: var(--desk);
   color: var(--ink);
@@ -32,6 +44,28 @@ select,
 textarea {
   font: inherit;
   color: inherit;
+}
+
+button {
+  touch-action: manipulation;
+}
+
+.skip-link {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 60;
+  padding: 8px 12px;
+  background: var(--ink);
+  color: var(--sheet);
+  border-radius: var(--radius-control);
+  transform: translateY(-200%);
+}
+
+.skip-link:focus-visible {
+  transform: none;
+  outline-color: var(--sheet);
+  outline-offset: -4px;
 }
 
 :focus-visible {
@@ -69,6 +103,8 @@ textarea {
 
 .desk {
   overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-padding-bottom: 96px; /* keeps the caret clear of the notices */
   padding: 40px 24px 120px;
 }
 
@@ -80,6 +116,12 @@ textarea {
   background: var(--sheet);
   border-radius: var(--radius-sheet);
   box-shadow: var(--shadow-sheet);
+}
+
+/* The editor hides the browser outline, so the sheet shows where typing goes. */
+.sheet:has(.ProseMirror:focus-visible) {
+  outline: 2px solid var(--ai);
+  outline-offset: 2px;
 }
 
 /* ── Toolbar ────────────────────────────────────────────────────────── */
@@ -180,6 +222,10 @@ textarea {
   background: var(--desk);
 }
 
+.tool:active:not(:disabled) {
+  background: var(--line);
+}
+
 .tool:disabled {
   color: var(--line-strong);
   cursor: default;
@@ -205,7 +251,8 @@ textarea {
   right: 0;
   top: calc(100% + 4px);
   z-index: 20;
-  min-width: 200px;
+  min-width: 260px;
+  overscroll-behavior: contain;
   padding: 4px;
   margin: 0;
   list-style: none;
@@ -226,8 +273,13 @@ textarea {
   cursor: pointer;
 }
 
-.menu__item:hover {
+.menu__item:hover,
+.menu__item:focus-visible {
   background: var(--desk);
+}
+
+.menu__item:focus-visible {
+  outline-offset: -2px;
 }
 
 .menu__hint {
@@ -238,17 +290,25 @@ textarea {
 
 /* ── Status messages ────────────────────────────────────────────────── */
 
-.notice {
+.notices {
   position: fixed;
   left: 50%;
   bottom: 24px;
   transform: translateX(-50%);
   z-index: 50;
+  display: grid;
+  gap: 8px;
+  width: max-content;
+  max-width: min(560px, calc(100% - 48px));
+  pointer-events: none;
+}
+
+.notice {
   display: flex;
   align-items: center;
   gap: 12px;
-  max-width: min(560px, calc(100% - 48px));
   padding: 10px 14px;
+  pointer-events: auto;
   background: var(--ink);
   color: var(--sheet);
   border-radius: var(--radius-control);
@@ -259,12 +319,26 @@ textarea {
   background: var(--danger);
 }
 
+.notice__text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .notice button {
+  flex: none;
   border: 0;
   background: transparent;
   color: inherit;
   text-decoration: underline;
   cursor: pointer;
+}
+
+.notice button:hover {
+  text-decoration-thickness: 2px;
+}
+
+.notice :focus-visible {
+  outline-color: var(--sheet);
 }
 
 .banner {
@@ -284,6 +358,7 @@ textarea {
   font-size: 18px;
   line-height: 1.65;
   min-height: 60vh;
+  overflow-wrap: break-word;
 }
 
 .ProseMirror > * + * {
@@ -300,6 +375,16 @@ textarea {
   font-family: var(--font-doc);
   line-height: 1.25;
   margin: 1.4em 0 0.4em;
+}
+
+.ProseMirror h1,
+.ProseMirror h2,
+.ProseMirror h3 {
+  text-wrap: balance;
+}
+
+.ProseMirror p {
+  text-wrap: pretty;
 }
 
 .ProseMirror h1 {
@@ -367,7 +452,7 @@ textarea {
   content: attr(data-placeholder);
   float: left;
   height: 0;
-  color: var(--line-strong);
+  color: var(--ink-muted);
   pointer-events: none;
 }
 

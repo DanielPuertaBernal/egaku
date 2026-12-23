@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } f
 
 import { displayName } from "./app/paths";
 import { SessionContext, type SessionInfo } from "./app/session";
+import { Notices } from "./app/Notices";
 import { Toolbar } from "./app/Toolbar";
 import { useDocument } from "./app/useDocument";
 import { DocumentEditor } from "./editor/DocumentEditor";
@@ -127,6 +128,16 @@ export default function App() {
 
   return (
     <div className="app">
+      <a
+        className="skip-link"
+        href="#document"
+        onClick={(event) => {
+          event.preventDefault();
+          editor?.commands.focus();
+        }}
+      >
+        Skip to Document
+      </a>
       <Toolbar
         editor={editor}
         name={name}
@@ -144,11 +155,13 @@ export default function App() {
         accept="image/png,image/jpeg,image/gif,image/webp"
         multiple
         hidden
+        tabIndex={-1}
+        aria-label="Choose image files"
         onChange={insertImageFromFile}
       />
-      <main className="desk">
+      <main className="desk" id="document">
         {opened?.readOnly && (
-          <p className="banner">This document was made with a newer version of Egaku. You can read and export it, but not change it.</p>
+          <p className="banner" role="note">This document was made with a newer version of Egaku. You can read and export it, but not change it.</p>
         )}
         <div className="sheet" ref={sheetRef}>
           {opened && session && (
@@ -164,14 +177,7 @@ export default function App() {
           )}
         </div>
       </main>
-      {notice && (
-        <div className={`notice notice--${notice.kind}`} role={notice.kind === "error" ? "alert" : "status"}>
-          <span>{notice.text}</span>
-          <button type="button" onClick={() => setNotice(null)}>
-            Dismiss
-          </button>
-        </div>
-      )}
+      <Notices notice={notice} onDismiss={() => setNotice(null)} />
     </div>
   );
 }

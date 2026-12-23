@@ -41,6 +41,7 @@ export function DocumentEditor({ opened, onEditor, onChange, onError }: Document
       editable: !opened.readOnly,
       onUpdate: () => callbacks.current.onChange(),
       editorProps: {
+        attributes: { role: "textbox", "aria-multiline": "true", "aria-label": "Document", "aria-readonly": String(opened.readOnly) },
         handlePaste(_view, event) {
           const files = imageFilesFrom(event.clipboardData);
           if (files.length === 0 || opened.readOnly) return false;

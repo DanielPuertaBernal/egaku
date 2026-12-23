@@ -59,6 +59,7 @@ function ImageView({ node, selected }: ReactNodeViewProps) {
   const { sessionId } = useSession();
   const attrs = node.attrs as ImageAttrs;
   const [failed, setFailed] = useState(false);
+  const [size, setSize] = useState<{ width: number; height: number } | null>(null);
 
   return (
     <NodeViewWrapper className={`block image-block${selected ? " block--selected" : ""}`} data-drag-handle>
@@ -68,9 +69,13 @@ function ImageView({ node, selected }: ReactNodeViewProps) {
         ) : (
           <img
             src={assetUrl(sessionId, attrs.assetId)}
-            alt={attrs.alt}
+            alt={attrs.alt || "Embedded image"}
+            width={size?.width}
+            height={size?.height}
+            decoding="async"
             style={attrs.width ? { width: attrs.width } : undefined}
             draggable={false}
+            onLoad={(event) => setSize({ width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight })}
             onError={() => setFailed(true)}
           />
         )}
