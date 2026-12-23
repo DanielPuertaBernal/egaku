@@ -297,17 +297,18 @@ export function PropertiesPanel({
         </div>
       )}
 
+      {/* One end per row: names such as "Zero or many" do not fit side by side. */}
       {firstLine && (
-        <div className="cv-field cv-field--pair">
-          <div>
+        <>
+          <div className="cv-field">
             <label htmlFor="cv-start">{t("canvas.startArrow")}</label>
             <ArrowSelect id="cv-start" value={firstLine.startArrow} onChange={(v) => actions.arrows({ startArrow: v })} />
           </div>
-          <div>
+          <div className="cv-field">
             <label htmlFor="cv-end">{t("canvas.endArrow")}</label>
             <ArrowSelect id="cv-end" value={firstLine.endArrow} onChange={(v) => actions.arrows({ endArrow: v })} />
           </div>
-        </div>
+        </>
       )}
 
       {elements.length > 0 && (
