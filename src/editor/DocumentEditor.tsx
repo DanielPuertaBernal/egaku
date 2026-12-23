@@ -3,6 +3,7 @@ import { EditorContent, useEditor } from "@tiptap/react";
 import { useEffect, useRef } from "react";
 
 import { addAsset } from "../format/api";
+import { describeError, getI18n, useI18n } from "../i18n";
 import type { OpenedDocument } from "../format/types";
 import { createExtensions } from "./extensions";
 import { imageFilesFrom } from "./imageFiles";
@@ -16,6 +17,7 @@ interface DocumentEditorProps {
 }
 
 export function DocumentEditor({ opened, onEditor, onChange, onError }: DocumentEditorProps) {
+  const { t, locale } = useI18n();
   const callbacks = useRef({ onChange, onError });
   callbacks.current = { onChange, onError };
   const editorRef = useRef<Editor | null>(null);
@@ -29,7 +31,10 @@ export function DocumentEditor({ opened, onEditor, onChange, onError }: Document
         const content = { type: "image", attrs: { assetId, alt: "", width: null } };
         insertBlock(editor, content, position);
       } catch (error) {
-        callbacks.current.onError(`Could not add ${file.name || "the image"}: ${String(error)}`);
+        const { t } = getI18n();
+        callbacks.current.onError(
+          t("app.couldNotAdd", { name: file.name || t("app.imageFallback"), detail: describeError(error, t) }),
+        );
       }
     }
   }
@@ -41,7 +46,7 @@ export function DocumentEditor({ opened, onEditor, onChange, onError }: Document
       editable: !opened.readOnly,
       onUpdate: () => callbacks.current.onChange(),
       editorProps: {
-        attributes: { role: "textbox", "aria-multiline": "true", "aria-label": "Document", "aria-readonly": String(opened.readOnly) },
+        attributes: { role: "textbox", "aria-multiline": "true", "aria-label": t("app.documentLabel"), "aria-readonly": String(opened.readOnly) },
         handlePaste(_view, event) {
           const files = imageFilesFrom(event.clipboardData);
           if (files.length === 0 || opened.readOnly) return false;
@@ -59,6 +64,17 @@ export function DocumentEditor({ opened, onEditor, onChange, onError }: Document
     },
     [opened.sessionId],
   );
+
+  // Language changes: refresh the accessible name and redraw the placeholder,
+  // keeping the content and the undo history.
+  useEffect(() => {
+    if (!editor || editor.isDestroyed) return;
+    const props = editor.options.editorProps;
+    editor.setOptions({
+      editorProps: { ...props, attributes: { ...props.attributes, "aria-label": getI18n().t("app.documentLabel") } },
+    });
+    editor.view.dispatch(editor.state.tr.setMeta("addToHistory", false));
+  }, [editor, locale]);
 
   useEffect(() => {
     editorRef.current = editor;

@@ -2,11 +2,12 @@ import type { Editor } from "@tiptap/core";
 import { ask, open, save } from "@tauri-apps/plugin-dialog";
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { describeError, getI18n } from "../i18n";
 import { closeDocument, newDocument, openDocument, saveDocument } from "../format/api";
 import type { OpenedDocument } from "../format/types";
 import { displayName, withExtension } from "./paths";
 
-const EGAKU_FILTER = { name: "Egaku document", extensions: ["egaku"] };
+const egakuFilter = () => ({ name: getI18n().t("app.documentFilter"), extensions: ["egaku"] });
 
 export interface Notice {
   kind: "info" | "error";
@@ -22,8 +23,9 @@ export function useDocument() {
   const state = useRef({ opened, dirty });
   state.current = { opened, dirty };
 
-  const fail = useCallback((action: string, error: unknown) => {
-    setNotice({ kind: "error", text: `${action}: ${String(error)}` });
+  const fail = useCallback((message: "app.couldNotCreate" | "app.couldNotOpen" | "app.couldNotSave", error: unknown) => {
+    const { t } = getI18n();
+    setNotice({ kind: "error", text: t(message, { detail: describeError(error, t) }) });
   }, []);
 
   const replace = useCallback(async (next: OpenedDocument) => {
@@ -36,26 +38,27 @@ export function useDocument() {
   /** True when there is nothing to lose or the person agrees to discard it. */
   const confirmDiscard = useCallback(async () => {
     if (!state.current.dirty) return true;
-    return ask("This document has unsaved changes. Discard them?", {
-      title: "Unsaved changes",
+    const { t } = getI18n();
+    return ask(t("app.discardMessage"), {
+      title: t("app.discardTitle"),
       kind: "warning",
-      okLabel: "Discard changes",
-      cancelLabel: "Keep editing",
+      okLabel: t("app.discardConfirm"),
+      cancelLabel: t("app.discardCancel"),
     });
   }, []);
 
   const createNew = useCallback(async () => {
     if (!(await confirmDiscard())) return;
     try {
-      await replace(await newDocument("Untitled"));
+      await replace(await newDocument(getI18n().t("app.untitled")));
     } catch (error) {
-      fail("Could not create a document", error);
+      fail("app.couldNotCreate", error);
     }
   }, [confirmDiscard, replace, fail]);
 
   const openFile = useCallback(async () => {
     if (!(await confirmDiscard())) return;
-    const path = await open({ multiple: false, directory: false, filters: [EGAKU_FILTER] });
+    const path = await open({ multiple: false, directory: false, filters: [egakuFilter()] });
     if (typeof path !== "string") return;
     try {
       const next = await openDocument(path);
@@ -63,11 +66,11 @@ export function useDocument() {
       if (next.readOnly) {
         setNotice({
           kind: "info",
-          text: "This document was made with a newer version of Egaku, so it opens read-only.",
+          text: getI18n().t("app.readOnlyOpened"),
         });
       }
     } catch (error) {
-      fail("Could not open the document", error);
+      fail("app.couldNotOpen", error);
     }
   }, [confirmDiscard, replace, fail]);
 
@@ -82,7 +85,7 @@ export function useDocument() {
         setDirty(false);
         return true;
       } catch (error) {
-        fail("Could not save", error);
+        fail("app.couldNotSave", error);
         return false;
       }
     },
@@ -94,7 +97,7 @@ export function useDocument() {
     if (!current || current.readOnly) return false;
     const chosen = await save({
       defaultPath: `${displayName(current.path, current.manifest.title)}.egaku`,
-      filters: [EGAKU_FILTER],
+      filters: [egakuFilter()],
     });
     if (!chosen) return false;
     return saveTo(withExtension(chosen, "egaku"));
@@ -112,7 +115,7 @@ export function useDocument() {
   }, []);
 
   useEffect(() => {
-    newDocument("Untitled").then(replace, (error) => fail("Could not create a document", error));
+    newDocument(getI18n().t("app.untitled")).then(replace, (error) => fail("app.couldNotCreate", error));
   }, [replace, fail]);
 
   return {

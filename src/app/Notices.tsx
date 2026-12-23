@@ -1,3 +1,4 @@
+import { useI18n } from "../i18n";
 import type { Notice } from "./useDocument";
 
 /**
@@ -5,12 +6,13 @@ import type { Notice } from "./useDocument";
  * region added together with its text is often not announced.
  */
 export function Notices({ notice, onDismiss }: { notice: Notice | null; onDismiss(): void }) {
+  const { t } = useI18n();
   const show = (kind: Notice["kind"]) =>
     notice?.kind === kind && (
       <div className={`notice notice--${kind}`}>
         <span className="notice__text">{notice.text}</span>
         <button type="button" onClick={onDismiss}>
-          Dismiss
+          {t("app.dismiss")}
         </button>
       </div>
     );

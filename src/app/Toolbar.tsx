@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { createChartAttrs } from "../blocks/chart";
 import { createDiagramAttrs } from "../blocks/diagram";
 import { insertBlock } from "../editor/insertBlock";
+import { useI18n } from "../i18n";
 import { ExportMenu, type ExportKind } from "./ExportMenu";
 import { SettingsMenu } from "./SettingsMenu";
 
@@ -22,6 +23,7 @@ interface ToolbarProps {
 
 export function Toolbar(props: ToolbarProps) {
   const { editor, name, dirty, readOnly } = props;
+  const { t } = useI18n();
   const editable = !!editor && !readOnly;
   const marks = useEditorState({
     editor,
@@ -55,67 +57,67 @@ export function Toolbar(props: ToolbarProps) {
         <span
           className={`seal ${dirty ? "seal--dirty" : "seal--saved"}`}
           role="img"
-          aria-label={dirty ? "Unsaved changes" : "Saved"}
-          title={dirty ? "Unsaved changes" : "Saved"}
+          aria-label={dirty ? t("app.unsaved") : t("app.saved")}
+          title={dirty ? t("app.unsaved") : t("app.saved")}
           translate="no"
         >
           描
         </span>
         <span className="toolbar__name" title={name}>{name}</span>
-        {readOnly && <span className="toolbar__note">Read-only</span>}
+        {readOnly && <span className="toolbar__note">{t("app.readOnly")}</span>}
       </div>
 
-      <div className="toolbar__group" role="group" aria-label="File">
-        <Tool label="New document (Ctrl+N)" onClick={props.onNew}>New</Tool>
-        <Tool label="Open a document (Ctrl+O)" onClick={props.onOpen}>Open</Tool>
-        <Tool label="Save (Ctrl+S)" onClick={props.onSave} disabled={readOnly}>Save</Tool>
-      </div>
-
-      <div className="toolbar__divider" aria-hidden="true" />
-
-      <div className="toolbar__group" role="group" aria-label="History">
-        <Tool label="Undo (Ctrl+Z)" onClick={run((e) => e.chain().focus().undo().run())} disabled={!editable || !marks?.canUndo}>↶</Tool>
-        <Tool label="Redo (Ctrl+Shift+Z)" onClick={run((e) => e.chain().focus().redo().run())} disabled={!editable || !marks?.canRedo}>↷</Tool>
+      <div className="toolbar__group" role="group" aria-label={t("app.groupFile")}>
+        <Tool label={t("app.newTitle")} onClick={props.onNew}>{t("app.new")}</Tool>
+        <Tool label={t("app.openTitle")} onClick={props.onOpen}>{t("app.open")}</Tool>
+        <Tool label={t("app.saveTitle")} onClick={props.onSave} disabled={readOnly}>{t("app.save")}</Tool>
       </div>
 
       <div className="toolbar__divider" aria-hidden="true" />
 
-      <div className="toolbar__group" role="group" aria-label="Text formatting">
-        <Mark label="Heading 1" active={marks?.h1} disabled={!editable} onClick={run((e) => e.chain().focus().toggleHeading({ level: 1 }).run())}>H1</Mark>
-        <Mark label="Heading 2" active={marks?.h2} disabled={!editable} onClick={run((e) => e.chain().focus().toggleHeading({ level: 2 }).run())}>H2</Mark>
-        <Mark label="Bold (Ctrl+B)" active={marks?.bold} disabled={!editable} onClick={run((e) => e.chain().focus().toggleBold().run())}><b>B</b></Mark>
-        <Mark label="Italic (Ctrl+I)" active={marks?.italic} disabled={!editable} onClick={run((e) => e.chain().focus().toggleItalic().run())}><i>I</i></Mark>
-        <Mark label="Underline (Ctrl+U)" active={marks?.underline} disabled={!editable} onClick={run((e) => e.chain().focus().toggleUnderline().run())}><u>U</u></Mark>
-        <Mark label="Strikethrough" active={marks?.strike} disabled={!editable} onClick={run((e) => e.chain().focus().toggleStrike().run())}><s>S</s></Mark>
-        <Mark label="Inline code" active={marks?.code} disabled={!editable} onClick={run((e) => e.chain().focus().toggleCode().run())}>{"<>"}</Mark>
+      <div className="toolbar__group" role="group" aria-label={t("app.groupHistory")}>
+        <Tool label={t("app.undo")} onClick={run((e) => e.chain().focus().undo().run())} disabled={!editable || !marks?.canUndo}>↶</Tool>
+        <Tool label={t("app.redo")} onClick={run((e) => e.chain().focus().redo().run())} disabled={!editable || !marks?.canRedo}>↷</Tool>
       </div>
 
       <div className="toolbar__divider" aria-hidden="true" />
 
-      <div className="toolbar__group" role="group" aria-label="Lists and blocks">
-        <Mark label="Bulleted list" active={marks?.bullet} disabled={!editable} onClick={run((e) => e.chain().focus().toggleBulletList().run())}>•</Mark>
-        <Mark label="Numbered list" active={marks?.ordered} disabled={!editable} onClick={run((e) => e.chain().focus().toggleOrderedList().run())}>1.</Mark>
-        <Mark label="Quote" active={marks?.quote} disabled={!editable} onClick={run((e) => e.chain().focus().toggleBlockquote().run())}>“</Mark>
-        <Mark label="Code block" active={marks?.codeBlock} disabled={!editable} onClick={run((e) => e.chain().focus().toggleCodeBlock().run())}>{"{}"}</Mark>
+      <div className="toolbar__group" role="group" aria-label={t("app.groupFormatting")}>
+        <Mark label={t("app.heading1")} active={marks?.h1} disabled={!editable} onClick={run((e) => e.chain().focus().toggleHeading({ level: 1 }).run())}>H1</Mark>
+        <Mark label={t("app.heading2")} active={marks?.h2} disabled={!editable} onClick={run((e) => e.chain().focus().toggleHeading({ level: 2 }).run())}>H2</Mark>
+        <Mark label={t("app.bold")} active={marks?.bold} disabled={!editable} onClick={run((e) => e.chain().focus().toggleBold().run())}><b>B</b></Mark>
+        <Mark label={t("app.italic")} active={marks?.italic} disabled={!editable} onClick={run((e) => e.chain().focus().toggleItalic().run())}><i>I</i></Mark>
+        <Mark label={t("app.underline")} active={marks?.underline} disabled={!editable} onClick={run((e) => e.chain().focus().toggleUnderline().run())}><u>U</u></Mark>
+        <Mark label={t("app.strike")} active={marks?.strike} disabled={!editable} onClick={run((e) => e.chain().focus().toggleStrike().run())}><s>S</s></Mark>
+        <Mark label={t("app.inlineCode")} active={marks?.code} disabled={!editable} onClick={run((e) => e.chain().focus().toggleCode().run())}>{"<>"}</Mark>
       </div>
 
       <div className="toolbar__divider" aria-hidden="true" />
 
-      <div className="toolbar__group" role="group" aria-label="Insert">
-        <Tool label="Insert an image from a file" onClick={props.onInsertImage} disabled={!editable}>Image</Tool>
+      <div className="toolbar__group" role="group" aria-label={t("app.groupBlocks")}>
+        <Mark label={t("app.bulletList")} active={marks?.bullet} disabled={!editable} onClick={run((e) => e.chain().focus().toggleBulletList().run())}>•</Mark>
+        <Mark label={t("app.orderedList")} active={marks?.ordered} disabled={!editable} onClick={run((e) => e.chain().focus().toggleOrderedList().run())}>1.</Mark>
+        <Mark label={t("app.quote")} active={marks?.quote} disabled={!editable} onClick={run((e) => e.chain().focus().toggleBlockquote().run())}>“</Mark>
+        <Mark label={t("app.codeBlock")} active={marks?.codeBlock} disabled={!editable} onClick={run((e) => e.chain().focus().toggleCodeBlock().run())}>{"{}"}</Mark>
+      </div>
+
+      <div className="toolbar__divider" aria-hidden="true" />
+
+      <div className="toolbar__group" role="group" aria-label={t("app.groupInsert")}>
+        <Tool label={t("app.imageTitle")} onClick={props.onInsertImage} disabled={!editable}>{t("app.image")}</Tool>
         <Tool
-          label="Insert a diagram"
+          label={t("app.diagramTitle")}
           disabled={!editable}
           onClick={run((e) => insertBlock(e, { type: "diagram", attrs: createDiagramAttrs() }))}
         >
-          Diagram
+          {t("app.diagram")}
         </Tool>
         <Tool
-          label="Insert a chart"
+          label={t("app.chartTitle")}
           disabled={!editable}
           onClick={run((e) => insertBlock(e, { type: "chart", attrs: createChartAttrs() }))}
         >
-          Chart
+          {t("app.chart")}
         </Tool>
       </div>
 

@@ -10,6 +10,7 @@ import { useDocument } from "./app/useDocument";
 import { DocumentEditor } from "./editor/DocumentEditor";
 import { insertBlock } from "./editor/insertBlock";
 import { addAsset } from "./format/api";
+import { describeError, useI18n } from "./i18n";
 import type { ExportContext } from "./export";
 import "./styles/app.css";
 
@@ -24,6 +25,7 @@ async function runExporter(kind: ExportKind, context: ExportContext) {
 
 export default function App() {
   const doc = useDocument();
+  const { t } = useI18n();
   const { opened, dirty, notice, setNotice } = doc;
   const [editor, setEditorState] = useState<Editor | null>(null);
   const sheetRef = useRef<HTMLDivElement>(null);
@@ -54,12 +56,12 @@ export default function App() {
       };
       try {
         const path = await runExporter(kind, context);
-        if (path) setNotice({ kind: "info", text: `Exported to ${path}` });
+        if (path) setNotice({ kind: "info", text: t("app.exported", { path }) });
       } catch (error) {
-        setNotice({ kind: "error", text: `Could not export: ${String(error)}` });
+        setNotice({ kind: "error", text: t("app.exportFailed", { detail: describeError(error, t) }) });
       }
     },
-    [opened, editor, name, setNotice],
+    [opened, editor, name, setNotice, t],
   );
 
   // Window title: document name, with a dot while there are unsaved changes.
@@ -121,7 +123,7 @@ export default function App() {
         const assetId = await addAsset(opened.sessionId, file);
         insertBlock(editor, { type: "image", attrs: { assetId, alt: "", width: null } });
       } catch (error) {
-        setNotice({ kind: "error", text: `Could not add ${file.name}: ${String(error)}` });
+        setNotice({ kind: "error", text: t("app.couldNotAdd", { name: file.name, detail: describeError(error, t) }) });
       }
     }
   };
@@ -136,7 +138,7 @@ export default function App() {
           editor?.commands.focus();
         }}
       >
-        Skip to document
+        {t("app.skipToDocument")}
       </a>
       <Toolbar
         editor={editor}
@@ -156,12 +158,12 @@ export default function App() {
         multiple
         hidden
         tabIndex={-1}
-        aria-label="Choose image files"
+        aria-label={t("app.chooseImages")}
         onChange={insertImageFromFile}
       />
       <main className="desk" id="document">
         {opened?.readOnly && (
-          <p className="banner" role="note">This document was made with a newer version of Egaku. You can read and export it, but not change it.</p>
+          <p className="banner" role="note">{t("app.readOnlyBanner")}</p>
         )}
         <div className="sheet" ref={sheetRef}>
           {opened && session && (

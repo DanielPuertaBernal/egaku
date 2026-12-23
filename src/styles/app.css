@@ -454,12 +454,19 @@ button {
   border-radius: 3px;
 }
 
+/* Code blocks sit on the desk color with a hairline, so they read as a recess
+   in both appearances (an inverted block would turn light in dark mode). */
 .ProseMirror pre {
   padding: 14px 16px;
-  background: var(--ink);
-  color: var(--sheet);
+  background: var(--desk);
+  color: var(--ink);
+  border: 1px solid var(--line);
   border-radius: var(--radius-control);
   overflow-x: auto;
+}
+
+.ProseMirror ::selection {
+  background: color-mix(in srgb, var(--ai) 32%, transparent);
 }
 
 .ProseMirror pre code {
