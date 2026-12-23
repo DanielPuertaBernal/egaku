@@ -12,8 +12,10 @@ import {
   type KeyboardEvent,
   type MouseEvent as ReactMouseEvent,
 } from "react";
+import { flushSync } from "react-dom";
 
 import { useSession } from "../../app/session";
+import { EXPORT_END_EVENT, EXPORT_START_EVENT } from "../../export/events";
 import { useI18n } from "../../i18n";
 import { ContextMenu, type MenuItem } from "./ContextMenu";
 import {
@@ -24,6 +26,7 @@ import {
   type CellFormat,
   type CellRange,
   type SheetAttrs,
+  type StructureChange,
 } from "./engine";
 import { GridTable } from "./grid/GridTable";
 import {
@@ -59,7 +62,7 @@ import {
   toggleBold,
   type Pos,
 } from "./grid/ops";
-import { createLinkedChart } from "./link";
+import { createLinkedChart, SHEET_STRUCTURE_META, type SheetStructureMeta } from "./link";
 import { SheetTools } from "./SheetTools";
 import "./sheet.css";
 
@@ -123,6 +126,18 @@ export function SheetView({ node, editor, selected, updateAttributes, getPos }: 
   const [scrollTop, setScrollTop] = useState(0);
   const [fillTarget, setFillTarget] = useState<CellRange | null>(null);
   const [resizing, setResizing] = useState<{ col: number; width: number } | null>(null);
+  // Only the rows in view are rendered; an image export copies the page, so it gets all of them.
+  const [exportingAll, setExportingAll] = useState(false);
+  useEffect(() => {
+    const start = () => flushSync(() => setExportingAll(true));
+    const end = () => setExportingAll(false);
+    window.addEventListener(EXPORT_START_EVENT, start);
+    window.addEventListener(EXPORT_END_EVENT, end);
+    return () => {
+      window.removeEventListener(EXPORT_START_EVENT, start);
+      window.removeEventListener(EXPORT_END_EVENT, end);
+    };
+  }, []);
   const [notice, setNotice] = useState("");
   const [nameDraft, setNameDraft] = useState(nodeAttrs.name);
 
@@ -167,8 +182,11 @@ export function SheetView({ node, editor, selected, updateAttributes, getPos }: 
     window.setTimeout(() => setNotice(""), 4000);
   };
 
-  /** One transaction per change, closed from the previous one so that it undoes on its own. */
-  const apply = (next: SheetAttrs) => {
+  /**
+   * One transaction per change, closed from the previous one so that it undoes on its own.
+   * `change` marks an insert or delete of rows or columns, so linked charts move their range too.
+   */
+  const apply = (next: SheetAttrs, change?: StructureChange) => {
     const current = attrsRef.current;
     if (readOnly || next === current) return;
     const patch: Record<string, unknown> = {};
@@ -177,7 +195,15 @@ export function SheetView({ node, editor, selected, updateAttributes, getPos }: 
     }
     if (Object.keys(patch).length === 0) return;
     editor.view.dispatch(closeHistory(editor.state.tr));
-    updateAttributes(patch);
+    const pos = getPos();
+    if (!change || pos === undefined) {
+      updateAttributes(patch);
+      return;
+    }
+    const meta: SheetStructureMeta = { sheetId: current.id, change };
+    editor.view.dispatch(
+      editor.state.tr.setNodeMarkup(pos, undefined, { ...current, ...patch }).setMeta(SHEET_STRUCTURE_META, meta),
+    );
   };
 
   const focusGrid = () => viewport.current?.focus({ preventScroll: true });
@@ -207,6 +233,8 @@ export function SheetView({ node, editor, selected, updateAttributes, getPos }: 
   // Focus the in-cell editor when an edit starts.
   const editKey = edit && edit.origin === "cell" ? `${edit.pos.col},${edit.pos.row}` : null;
   const editorEl = useRef<HTMLInputElement | null>(null);
+  /** Column where the current run of Tabs began; Enter returns to it. */
+  const tabStart = useRef<number | null>(null);
   useLayoutEffect(() => {
     const el = editorEl.current;
     if (!editKey || !el) return;
@@ -238,9 +266,47 @@ export function SheetView({ node, editor, selected, updateAttributes, getPos }: 
     if (!e) return;
     skipBlur.current = true;
     flushEdit();
+    tabStart.current = null;
     if (dc !== 0 || dr !== 0) collapse(moveBy(e.pos, dc, dr));
     focusGrid();
     skipBlur.current = false;
+  };
+
+  /**
+   * Spreadsheet data entry. Tab moves right and wraps to the next row; Enter goes down to the column
+   * where a run of Tabs began. Leaving the last row adds one, so typing a table never stalls.
+   * The cell value and the new row go in one change.
+   */
+  const commitAndAdvance = (key: "Tab" | "Enter", back: boolean) => {
+    const e = editRef.current;
+    if (!e) return;
+    skipBlur.current = true;
+    setEdit(null);
+    let a = attrsRef.current;
+    if (e.pos.col < a.columns && e.pos.row < a.rows && e.draft !== rawAt(a, e.pos.col, e.pos.row)) {
+      a = patchCell(a, e.pos.col, e.pos.row, { v: e.draft });
+    }
+    const next = advance(a, e.pos, key, back);
+    if (next.row >= a.rows && a.rows < MAX_ROWS) a = { ...a, rows: a.rows + 1 };
+    apply(a);
+    collapse({ col: next.col, row: Math.min(next.row, a.rows - 1) });
+    focusGrid();
+    skipBlur.current = false;
+  };
+
+  /** The cell after `p` for Tab or Enter (with Shift: backwards). May be one row past the end. */
+  const advance = (a: SheetAttrs, p: Pos, key: "Tab" | "Enter", back: boolean): Pos => {
+    if (key === "Tab") {
+      if (tabStart.current === null) tabStart.current = p.col;
+      if (back) {
+        if (p.col > 0) return { col: p.col - 1, row: p.row };
+        return p.row > 0 ? { col: a.columns - 1, row: p.row - 1 } : p;
+      }
+      return p.col < a.columns - 1 ? { col: p.col + 1, row: p.row } : { col: 0, row: p.row + 1 };
+    }
+    const col = tabStart.current ?? p.col;
+    tabStart.current = null;
+    return back ? { col: p.col, row: Math.max(0, p.row - 1) } : { col, row: p.row + 1 };
   };
 
   const cancelEdit = () => {
@@ -257,12 +323,9 @@ export function SheetView({ node, editor, selected, updateAttributes, getPos }: 
       e.preventDefault();
       e.stopPropagation();
     };
-    if (k === "Enter") {
+    if (k === "Enter" || k === "Tab") {
       stop();
-      commitEdit(0, e.shiftKey ? -1 : 1);
-    } else if (k === "Tab") {
-      stop();
-      commitEdit(e.shiftKey ? -1 : 1, 0);
+      commitAndAdvance(k, e.shiftKey);
     } else if (k === "Escape") {
       stop();
       cancelEdit();
@@ -415,26 +478,26 @@ export function SheetView({ node, editor, selected, updateAttributes, getPos }: 
       flushEdit();
       const r = currentRange();
       const at = where === "above" ? r.row1 : r.row2 + 1;
-      apply(structure(attrsRef.current, "row", at, 1));
+      apply(structure(attrsRef.current, "row", at, 1), { axis: "row", index: at, delta: 1 });
       if (where === "above") setSel({ anchor: { col: r.col1, row: r.row1 + 1 }, focus: { col: r.col2, row: r.row2 + 1 } });
     },
     deleteRows: () => {
       flushEdit();
       const r = currentRange();
-      apply(structure(attrsRef.current, "row", r.row1, -(r.row2 - r.row1 + 1)));
+      apply(structure(attrsRef.current, "row", r.row1, -(r.row2 - r.row1 + 1)), { axis: "row", index: r.row1, delta: -(r.row2 - r.row1 + 1) });
       collapse({ col: r.col1, row: r.row1 });
     },
     insertColumn: (where: "left" | "right") => {
       flushEdit();
       const r = currentRange();
       const at = where === "left" ? r.col1 : r.col2 + 1;
-      apply(structure(attrsRef.current, "column", at, 1));
+      apply(structure(attrsRef.current, "column", at, 1), { axis: "column", index: at, delta: 1 });
       if (where === "left") setSel({ anchor: { col: r.col1 + 1, row: r.row1 }, focus: { col: r.col2 + 1, row: r.row2 } });
     },
     deleteColumns: () => {
       flushEdit();
       const r = currentRange();
-      apply(structure(attrsRef.current, "column", r.col1, -(r.col2 - r.col1 + 1)));
+      apply(structure(attrsRef.current, "column", r.col1, -(r.col2 - r.col1 + 1)), { axis: "column", index: r.col1, delta: -(r.col2 - r.col1 + 1) });
       collapse({ col: r.col1, row: r.row1 });
     },
     sort: (direction: "asc" | "desc") => {
@@ -542,6 +605,7 @@ export function SheetView({ node, editor, selected, updateAttributes, getPos }: 
     const from = e.shiftKey ? focus : active;
     const go = (dc: number, dr: number) => {
       e.preventDefault();
+      tabStart.current = null;
       const to = moveBy(from, dc, dr);
       if (e.shiftKey) setSel({ anchor: selRef.current.anchor, focus: to });
       else collapse(to);
@@ -558,14 +622,15 @@ export function SheetView({ node, editor, selected, updateAttributes, getPos }: 
       case "Home":
         return go(-a.columns, 0);
       case "Tab": {
-        const last = a.columns - 1;
-        const dir = e.shiftKey ? -1 : 1;
-        if (!e.shiftKey && active.col === last && active.row === a.rows - 1) return;
+        // Shift+Tab on the first cell leaves the grid, so keyboard users can move on.
         if (e.shiftKey && active.col === 0 && active.row === 0) return;
         e.preventDefault();
-        if (dir === 1 && active.col === last) collapse({ col: 0, row: active.row + 1 });
-        else if (dir === -1 && active.col === 0) collapse({ col: last, row: active.row - 1 });
-        else collapse({ col: active.col + dir, row: active.row });
+        const next = advance(a, active, "Tab", e.shiftKey);
+        if (next.row >= a.rows) {
+          if (readOnly || a.rows >= MAX_ROWS) return;
+          apply({ ...a, rows: a.rows + 1 });
+        }
+        collapse(next);
         return;
       }
       case "Enter":
@@ -625,8 +690,8 @@ export function SheetView({ node, editor, selected, updateAttributes, getPos }: 
   ];
 
   const h = Math.min(VIEWPORT_H, HEAD_H + layout.rows * ROW_H + 2);
-  const firstRow = Math.max(0, Math.floor(Math.max(0, scrollTop - HEAD_H) / ROW_H) - OVERSCAN);
-  const lastRow = Math.min(layout.rows - 1, Math.ceil((scrollTop + VIEWPORT_H) / ROW_H) + OVERSCAN);
+  const firstRow = exportingAll ? 0 : Math.max(0, Math.floor(Math.max(0, scrollTop - HEAD_H) / ROW_H) - OVERSCAN);
+  const lastRow = exportingAll ? layout.rows - 1 : Math.min(layout.rows - 1, Math.ceil((scrollTop + VIEWPORT_H) / ROW_H) + OVERSCAN);
   const box = (r: CellRange) => ({
     left: colLeft(layout, r.col1),
     top: rowTop(r.row1),

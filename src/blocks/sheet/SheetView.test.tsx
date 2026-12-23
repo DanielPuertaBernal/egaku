@@ -13,7 +13,9 @@ import { createLinkedChart } from "./link";
 import { colLeft, rowTop } from "./grid/layout";
 import { SheetBlock, createSheetAttrs } from "./index";
 
-vi.mock("./link", () => ({ createLinkedChart: vi.fn(() => false) }));
+import { EXPORT_END_EVENT, EXPORT_START_EVENT } from "../../export/events";
+
+vi.mock("./link", () => ({ createLinkedChart: vi.fn(() => false), SHEET_STRUCTURE_META: "egakuSheetStructure" }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -174,7 +176,7 @@ describe("editing", () => {
   it("uses Spanish for the table controls", () => {
     setLanguagePreference("es");
     mount(sheetAttrs({}));
-    expect(host.textContent).toContain("Crear gráfica");
+    expect(host.textContent).toContain("Crear gráfico");
     expect(byLabel("Fila arriba")).toBeTruthy();
   });
 
@@ -200,6 +202,35 @@ describe("editing", () => {
     type("x", "Tab");
     expect(raw("A1")).toBe("x");
     expect(selected()).toEqual(["B1"]);
+  });
+
+  it("enters data row by row: Tab moves right and wraps, Enter returns to where the run of Tabs began", async () => {
+    mount(sheetAttrs({}, { rows: 2, columns: 3 }));
+    click("A1");
+    type("a", "Tab");
+    type("b", "Tab");
+    type("c", "Enter");
+    expect(selected()).toEqual(["A2"]);
+    type("d", "Tab");
+    type("e", "Tab");
+    type("f", "Tab");
+    await settle();
+    expect(stored().rows).toBe(3);
+    expect(selected()).toEqual(["A3"]);
+    expect(stored().cells).toEqual({
+      A1: { v: "a" }, B1: { v: "b" }, C1: { v: "c" },
+      A2: { v: "d" }, B2: { v: "e" }, C2: { v: "f" },
+    });
+  });
+
+  it("adds a row when Enter leaves the last row, and keeps the typed value", async () => {
+    mount(sheetAttrs({}, { rows: 1, columns: 2 }));
+    click("B1");
+    type("7", "Enter");
+    await settle();
+    expect(stored().rows).toBe(2);
+    expect(raw("B1")).toBe("7");
+    expect(selected()).toEqual(["B2"]);
   });
 
   it("clears the selection with Delete and Backspace", () => {
@@ -459,6 +490,31 @@ describe("structure", () => {
     expect(stored().rows).toBe(4);
     expect(raw("A2")).toBe("=#REF!");
     expect(shown("A2")).toBe("#REF!");
+  });
+
+  it("marks row and column inserts and deletes so linked charts can follow", () => {
+    mount(sheetAttrs({ A1: "1", A2: "2" }));
+    const metas: unknown[] = [];
+    editor.on("transaction", ({ transaction }) => {
+      const meta = transaction.getMeta("egakuSheetStructure");
+      if (meta) metas.push(meta);
+    });
+    click("A2");
+    act(() => byLabel("Row above").click());
+    act(() => byLabel("Delete column").click());
+    expect(metas).toEqual([
+      { sheetId: stored().id, change: { axis: "row", index: 1, delta: 1 } },
+      { sheetId: stored().id, change: { axis: "column", index: 0, delta: -1 } },
+    ]);
+  });
+
+  it("renders every row while an image export copies the page", () => {
+    mount(sheetAttrs({ A100: "last" }, { rows: 100, columns: 2 }));
+    expect(host.querySelector('[data-addr="A100"]')).toBeNull();
+    act(() => void window.dispatchEvent(new Event(EXPORT_START_EVENT)));
+    expect(host.querySelector('[data-addr="A100"]')?.textContent).toBe("last");
+    act(() => void window.dispatchEvent(new Event(EXPORT_END_EVENT)));
+    expect(host.querySelector('[data-addr="A100"]')).toBeNull();
   });
 
   it("deletes a column", () => {
