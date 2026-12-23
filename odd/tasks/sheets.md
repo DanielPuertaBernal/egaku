@@ -63,12 +63,14 @@ Objective: a table block where the user builds data tables with basic spreadshee
 | ID | Specs | Route | Status | Commit |
 |---|---|---|---|---|
 | T1 | S3 (engine), S6 types | delegated writer (phase 1) | done | 4e6f422 |
-| T2 | S1, S3 (UI), S5 | delegated writer (phase 2, parallel with T3) | pending | |
-| T3 | S1, S2, S4, S6 | delegated writer (phase 2, parallel with T2) | pending | |
-| T4 | all | inline seam check, screenshots, docs, review | pending | |
+| T2 | S1, S3 (UI), S5 | delegated writer (phase 2, parallel with T3) | done | 1a02bc0 + fixes |
+| T3 | S1, S2, S4, S6 | delegated writer (phase 2, parallel with T2) | done | 7dce76a + fixes |
+| T4 | all | inline seam check, screenshots, docs, review | done | see log |
 
 ## Log
 
 - L1 (2026-12-22, user): "en el modulo de datos me gustaria que se explorara un pocomas a se un modulo donde de puedan crear tablas y ya es mi desicion si de desa tabla de datos crear los graficos, una cosa tambien que quiero en el modulo de datos es que tengamos las fuciones basicas de excel como suma resta multi promedios atocompletar campos todo lo basico de excel para esa gestion de tablas"
 - L2 (2026-12-22, user answer): "Cuando crees una gráfica a partir de una tabla de datos, ¿qué debe pasar si después cambias la tabla?" = "Vinculada (Recomendado)".
 - L3: T1 engine done (76 tests). Parent moved the sheet types to src/format/types.ts, added ChartAttrs.source and the phase 2 stubs.
+- L4: T2 and T3 done. Parent found by screenshot: the block used the class `.sheet` (the document page) and Tab at the last column / Enter after Tabs lost typed data; fixed with RED tests (Excel-style data entry, a row is added when leaving the last row).
+- L5: Independent verifier: B1 linked chart ranges did not follow row/column inserts and deletes; B2 PNG export dropped rows of long tables. Fixed in one batch with its probes as tests (structure meta on the transaction, export start/end events). Also: copied tables get fresh ids, Spanish copy unified ("gráfico", tú). Known limit: sorting a range that includes a total row moves the total row too. pnpm test 1225 passed, tsc clean.
