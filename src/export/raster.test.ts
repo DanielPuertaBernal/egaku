@@ -62,4 +62,33 @@ describe("captureSheet", () => {
     const ratio = seen?.options.pixelRatio as number;
     expect(30000 * ratio).toBeLessThanOrEqual(16384);
   });
+
+  it("hides the editing aids of a table in the copy, always on the light theme", async () => {
+    const live = sheet();
+    live.setAttribute("data-theme", "dark");
+    live.innerHTML =
+      '<div class="ProseMirror"><div data-sheet-id="s1">' +
+      '<div class="toolbar" data-export-ignore>tools</div>' +
+      '<div class="formula-bar" data-export-ignore>fx</div>' +
+      '<table><tr><td>1</td></tr></table>' +
+      '<div class="selection" data-export-hide></div><div class="fill-handle" data-export-hide></div>' +
+      "</div></div>";
+    const seenStyles: Record<string, { display: string; visibility: string }> = {};
+    toCanvas.mockImplementation(async (node: HTMLElement) => {
+      for (const name of ["toolbar", "formula-bar", "selection", "fill-handle"]) {
+        const { display, visibility } = getComputedStyle(node.querySelector(`.${name}`)!);
+        seenStyles[name] = { display, visibility };
+      }
+      seen = { node, options: {}, attached: true, marked: true };
+      return document.createElement("canvas");
+    });
+    await captureSheet(live);
+    expect(seenStyles.toolbar.visibility).toBe("hidden");
+    expect(seenStyles["formula-bar"].visibility).toBe("hidden");
+    expect(seenStyles.selection.display).toBe("none");
+    expect(seenStyles["fill-handle"].display).toBe("none");
+    expect(seen?.node.getAttribute("data-theme")).toBe("light");
+    expect(live.getAttribute("data-theme")).toBe("dark");
+    expect(live.querySelector(".selection")).not.toBeNull();
+  });
 });

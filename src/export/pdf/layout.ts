@@ -52,6 +52,8 @@ interface Block {
   items: Item[];
   /** Lines of a paragraph may be split across pages; images and rules may not. */
   breakable: boolean;
+  /** Drawn again at the top of every page a breakable block continues on (a table's header row). */
+  repeat?: Item;
   keepWithNext: boolean;
   /** Margins in points; undefined takes the container's default gap (top) or zero (bottom). */
   mt?: number;
@@ -342,7 +344,7 @@ function codeBlock(node: JSONContent, ctx: Context, env: Env): Block | null {
 }
 
 function media(
-  kind: "image" | "diagram" | "chart",
+  kind: "image" | "diagram" | "chart" | "sheet",
   id: string,
   size: MediaSize,
   attrWidth: unknown,
@@ -367,6 +369,34 @@ function media(
   const key = `${kind}:${id}`;
   const op: DrawOp = kind === "image" ? { type: "image", x, y: 0, w, h, key } : { type: "svg", x, y: 0, w, h, key };
   return { items: [{ height: h, ops: [op], decor: ctx.decor }], breakable: false, keepWithNext: false, mt: BODY * 1.25, mb: BODY * 1.25 };
+}
+
+/**
+ * A table, drawn as one SVG per row so it can break across pages between rows. The header row,
+ * when the table has one, is repeated at the top of each page. Tables wider than the text
+ * column are scaled down to it; narrower ones keep their size relative to a full-width chart.
+ */
+function sheet(node: JSONContent, ctx: Context, env: Env): Block {
+  const id = String(node.attrs?.id ?? "");
+  const size = id ? (env.media.sheets?.[id] ?? null) : null;
+  if (!size || !(size.width > 0) || !(size.rowHeight > 0)) return media("sheet", id, null, null, ctx, env);
+  const w = Math.min(ctx.width, (size.width / SHEET_TEXT_PX) * ctx.width);
+  const rowHeight = (size.rowHeight * w) / size.width;
+  const row = (part: string): Item => ({
+    height: rowHeight,
+    ops: [{ type: "svg", x: ctx.x, y: 0, w, h: rowHeight, key: `sheet:${id}:${part}` }],
+    decor: ctx.decor,
+  });
+  const items: Item[] = [];
+  if (size.name) {
+    const caption: Run = { text: size.name, font: "serif-bold", size: BODY, color: ctx.color };
+    const lines = wrapRuns([caption], ctx.width, env, LINE_HEIGHT);
+    items.push(...textLines(lines, ctx));
+  }
+  const header = size.header ? row("h") : undefined;
+  if (header) items.push(header);
+  for (let r = size.first; r < size.end; r++) items.push(row(String(r)));
+  return { items, breakable: true, repeat: header, keepWithNext: false, mt: BODY * 1.25, mb: BODY * 1.25 };
 }
 
 function horizontalRule(ctx: Context): Block {
@@ -452,6 +482,8 @@ function blockOf(node: JSONContent, ctx: Context, env: Env): Block[] {
       const id = String(node.attrs?.id ?? "");
       return [media("chart", id, env.media.charts[id] ?? null, null, ctx, env)];
     }
+    case "sheet":
+      return [sheet(node, ctx, env)];
     default: {
       if (!node.content) return [];
       const hasBlocks = node.content.some((child) => child.type !== "text" && child.type !== "hardBreak");
@@ -530,7 +562,9 @@ function paginate(blocks: Block[], page: PageGeometry): PdfPage[] {
     let start = 0;
     while (start < items.length) {
       const atTop = y === 0;
-      const lead = start === 0 && !atTop ? gap : 0;
+      // A table continued on a new page starts with its header row again.
+      const head = start > 0 ? block.repeat : undefined;
+      const lead = (start === 0 && !atTop ? gap : 0) + (head?.height ?? 0);
       const room = height - y;
       let count = 0;
       let used = lead;
@@ -554,6 +588,7 @@ function paginate(blocks: Block[], page: PageGeometry): PdfPage[] {
         count = block.breakable ? 1 : remaining;
       }
       y += start === 0 && !atTop ? gap : 0;
+      if (head) place([head]);
       place(items.slice(start, start + count));
       start += count;
       if (start < items.length) newPage();

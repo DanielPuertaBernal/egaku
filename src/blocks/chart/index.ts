@@ -43,6 +43,8 @@ export const ChartBlock = Node.create({
       title: { default: "" },
       table: { default: { columns: [], rows: [] } },
       options: { default: { stacked: false, legend: true } },
+      // Set when the chart is linked to a table range; `table` is then a synced copy.
+      source: { default: null },
     };
   },
 

@@ -105,7 +105,8 @@ async function drawOp(pdf: jsPDF, op: DrawOp, media: LoadedMedia): Promise<void>
         if (!source) throw new Error("missing");
         await drawSvg(pdf, source, op);
       } catch {
-        placeholder(pdf, op, getI18n().t(op.key.startsWith("chart:") ? "export.chartUnavailable" : "export.diagramUnavailable"));
+        const kind = op.key.startsWith("chart:") ? "chart" : op.key.startsWith("sheet:") ? "sheet" : "diagram";
+        placeholder(pdf, op, getI18n().t(`export.${kind}Unavailable`));
       }
     }
   }

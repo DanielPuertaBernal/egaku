@@ -9,10 +9,13 @@ const STYLE_ID = "egaku-export-style";
 
 /**
  * Hides editor-only decorations of the sheet copy while it is captured. Controls
- * are hidden, not removed, so the layout stays the same as on screen.
+ * (`data-export-ignore`) are hidden, not removed, so the layout stays the same as on screen;
+ * editing aids that take no room (`data-export-hide`) are removed from the layout.
  */
 const EXPORT_CSS = `
 [data-exporting] [data-export-ignore] { visibility: hidden !important; }
+/* For editing aids that take no room in the layout (selection frames, the fill handle). */
+[data-exporting] [data-export-hide] { display: none !important; }
 [data-exporting] .is-editor-empty::before,
 [data-exporting] .is-empty::before { content: none !important; }
 [data-exporting] .ProseMirror { min-height: 0 !important; }

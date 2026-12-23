@@ -12,6 +12,7 @@ export const exportMessages = defineMessages({
     imageUnavailable: "[Image not available]",
     diagramUnavailable: "[Diagram preview not available]",
     chartUnavailable: "[Chart not available]",
+    sheetUnavailable: "[Table not available]",
     imageTooLarge: "The document is too large to render as an image",
   },
   es: {
@@ -24,6 +25,7 @@ export const exportMessages = defineMessages({
     imageUnavailable: "[Imagen no disponible]",
     diagramUnavailable: "[Vista previa del diagrama no disponible]",
     chartUnavailable: "[Gráfico no disponible]",
+    sheetUnavailable: "[Tabla no disponible]",
     imageTooLarge: "El documento es demasiado grande para convertirlo en imagen",
   },
 });

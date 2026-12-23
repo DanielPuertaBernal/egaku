@@ -276,3 +276,65 @@ describe("defaults", () => {
     expect(texts(pages[0])[0].x).toBe(56);
   });
 });
+
+describe("tables (sheets)", () => {
+  type SvgOp = Extract<DrawOp, { type: "svg" }>;
+  const svgs = (pages: PdfPage[]) => pages.map((page) => page.ops.filter((o): o is SvgOp => o.type === "svg"));
+  const table = (rows: number, over: Partial<{ header: boolean; name: string; width: number }> = {}): MediaSizes => ({
+    ...none,
+    sheets: { sht_1: { width: over.width ?? 616, rowHeight: 24, header: over.header ?? true, first: over.header === false ? 0 : 1, end: rows, name: over.name ?? "" } },
+  });
+  const node: JSONContent = { type: "sheet", attrs: { id: "sht_1" } };
+
+  it("draws the header row and then each body row as a vector, scaled to the text column", () => {
+    const [page] = svgs(layout(doc(node), table(4)));
+    expect(page.map((o) => o.key)).toEqual(["sheet:sht_1:h", "sheet:sht_1:1", "sheet:sht_1:2", "sheet:sht_1:3"]);
+    // 616px is the full text column (200pt): 24px rows become 24 * 200 / 616 pt.
+    expect(page[0].w).toBeCloseTo(200);
+    expect(page[0].h).toBeCloseTo((24 * 200) / 616);
+    expect(page[1].y).toBeCloseTo(page[0].y + page[0].h);
+  });
+
+  it("keeps a narrow table at its relative size, left-aligned", () => {
+    const [page] = svgs(layout(doc(node), table(3, { width: 308 })));
+    expect(page[0].w).toBeCloseTo(100);
+    expect(page[0].x).toBe(56);
+  });
+
+  it("breaks a tall table across pages by rows and repeats the header on each page", () => {
+    const pages = svgs(layout(doc(node), table(80)));
+    expect(pages.length).toBeGreaterThan(1);
+    for (const page of pages) expect(page[0].key).toBe("sheet:sht_1:h");
+    const rows = pages.flatMap((page) => page.filter((o) => o.key !== "sheet:sht_1:h").map((o) => o.key));
+    expect(rows).toEqual(Array.from({ length: 79 }, (_, i) => `sheet:sht_1:${i + 1}`));
+    // Nothing runs past the bottom margin.
+    for (const page of pages) for (const o of page) expect(o.y + o.h).toBeLessThanOrEqual(412 - 56 + 0.01);
+  });
+
+  it("has no repeated header when the table has none", () => {
+    const pages = svgs(layout(doc(node), table(80, { header: false })));
+    expect(pages.length).toBeGreaterThan(1);
+    expect(pages.flat().some((o) => o.key.endsWith(":h"))).toBe(false);
+  });
+
+  it("writes the table name in bold above it, once", () => {
+    const pages = layout(doc(node), table(80, { name: "Sales" }));
+    const captions = allTexts(pages).filter((op) => op.text === "Sales");
+    expect(captions).toHaveLength(1);
+    expect(captions[0].font).toBe("serif-bold");
+    expect(captions[0].y).toBeLessThan(svgs(pages)[0][0].y);
+  });
+
+  it("shows a muted line when the table could not be rendered", () => {
+    const ops = allTexts(layout(doc(node)));
+    expect(ops.map((op) => op.text)).toEqual(["[Table not available]"]);
+  });
+
+  it("keeps text around the table in order", () => {
+    const pages = layout(doc(p(t("before")), node, p(t("after"))), table(3));
+    expect(allTexts(pages).map((op) => op.text)).toEqual(["before", "after"]);
+    const [before, after] = allTexts(pages);
+    expect(svgs(pages)[0][0].y).toBeGreaterThan(before.y);
+    expect(svgs(pages)[0][0].y).toBeLessThan(after.y);
+  });
+});

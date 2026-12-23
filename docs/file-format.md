@@ -44,7 +44,7 @@ Rules:
 
 ## document.json
 
-Standard TipTap JSON (`editor.getJSON()`). Text blocks use the stock nodes (paragraph, heading, lists, code block, table). Egaku adds three custom block nodes:
+Standard TipTap JSON (`editor.getJSON()`). Text blocks use the stock nodes (paragraph, heading, lists, code block, table). Egaku adds four custom block nodes:
 
 ### image
 
@@ -77,7 +77,8 @@ Each canvas has its own undo history because it is edited in its own view.
       "columns": ["Month", "Sales", "Costs"],
       "rows": [["Jan", 120, 80], ["Feb", 150, 95]]
     },
-    "options": { "stacked": false, "legend": true }
+    "options": { "stacked": false, "legend": true },
+    "source": { "sheetId": "sht_01JFQ5…", "range": "A1:C3" }
   }
 }
 ```
@@ -86,6 +87,86 @@ Each canvas has its own undo history because it is edited in its own view.
 - The first column holds the categories and each remaining column is a series.
 - `kind` is one of `bar`, `line`, `area`, `pie`, or `scatter`.
 - Cells are strings or numbers; empty cells are `null`.
+- `source` is optional (absent or `null` for a chart with its own data). It links the chart to a `sheet` block: `sheetId` is the table's `id` and `range` is an A1 range such as `A1:C3` (see [sheet](#sheet)).
+  - The first row of the range names the series, the first column holds the categories, and non-numeric cells in the series columns are `null`.
+  - A linked chart keeps a synced copy of the range in `table`: the app rewrites `table` whenever the table's values change, in the same undo step as the edit. So exports, and readers that do not know about `source`, always find the data inline and ignore the link.
+  - If the table is deleted, the chart keeps its last `table` and the app offers to turn it into a chart with its own data (it removes `source`). If the new range has no data, the previous `table` is kept.
+
+### sheet
+
+A data table with formulas. It is an atom block, like `chart`.
+
+```json
+{
+  "type": "sheet",
+  "attrs": {
+    "id": "sht_01JFQ5…",
+    "name": "Sales",
+    "rows": 20,
+    "columns": 6,
+    "headerRow": true,
+    "colWidths": [140, 96, 96, 96, 96, 96],
+    "cells": {
+      "A1": { "v": "Month", "bold": true },
+      "B1": { "v": "Sales", "bold": true, "align": "right" },
+      "A2": { "v": "Jan" },
+      "B2": { "v": "1200", "format": "currency" },
+      "A3": { "v": "Feb" },
+      "B3": { "v": "=B2*1.1", "format": "currency" },
+      "B4": { "v": "=SUM(B2:B3)", "format": "currency", "bold": true }
+    }
+  }
+}
+```
+
+Attributes:
+
+- `id`: `sht_<ulid>`, unique in the document. Charts refer to it through `source.sheetId`.
+- `name`: the table's name. Exports print it above the table, and a new linked chart uses it as its title.
+- `rows`, `columns`: the size of the grid.
+- `headerRow`: when true the first row is a header: it is styled as one in exports, and the first row of a linked chart's range names its series either way.
+- `colWidths`: optional widths in CSS pixels, one per column. A missing entry uses the default (96).
+- `cells`: a sparse map keyed by address. Columns are letters (`A`, `B`, ... `Z`, `AA`, ...) and rows are numbers starting at 1, so `A1` is the top-left cell. Empty cells are absent; keys outside `rows` x `columns` are ignored.
+
+Cell fields:
+
+- `v` (string, required): the raw input. A text that starts with `=` is a formula; anything else is a literal. Literals that read as a number (`12`, `-3.5`, `12,5`, `1e3`), a percentage (`15%`, stored as 0.15) or `TRUE` / `FALSE` (`VERDADERO` / `FALSO`) are typed as such; the rest is text. Computed values are never stored: they are derived when the table is shown or exported.
+- `format` (optional): `general` (default), `number` (2 decimals, thousands separators), `integer`, `percent` (the value times 100, with `%`), `currency` (`$` prefix, 2 decimals) or `date` (the number is a date serial, days since 1899-12-30). Separators follow the UI language (`1,234.50` in English, `1.234,50` in Spanish). Formats only affect numbers.
+- `align` (optional): `left`, `center` or `right`. The default is right for numbers, left for text and centered for booleans and errors.
+- `bold` (optional): true for bold text.
+
+Formula syntax:
+
+- **References:** `A1`, ranges `A1:B5`, and absolute `$A$1`, `$A1`, `A$1`.
+- **Literals:** numbers, text in double quotes (`"a ""quoted"" word"`), `TRUE` and `FALSE` (`VERDADERO` and `FALSO` also work).
+- **Operators:** `+ - * / ^ &` (text join), the comparisons `= <> < > <= >=`, unary minus, the postfix `%` and parentheses.
+- **Calls:** `NAME(arg, arg, ...)`. Arguments are separated by `,` or `;`. Function names are case-insensitive, and every function has an English and a Spanish name; both are accepted in any file, whatever the UI language.
+- Fill and structure changes rewrite references: relative references shift when a formula is filled or copied, and references to deleted rows or columns become `#REF!`.
+
+Functions (English / Spanish):
+
+| Group | Functions |
+|---|---|
+| Math and statistics | `SUM` / `SUMA`, `AVERAGE` / `PROMEDIO`, `MIN`, `MAX`, `COUNT` / `CONTAR`, `COUNTA` / `CONTARA`, `PRODUCT` / `PRODUCTO`, `MEDIAN` / `MEDIANA`, `ROUND` / `REDONDEAR`, `ROUNDUP` / `REDONDEAR.MAS`, `ROUNDDOWN` / `REDONDEAR.MENOS`, `ABS`, `SQRT` / `RAIZ`, `POWER` / `POTENCIA`, `MOD` / `RESIDUO`, `INT` / `ENTERO` |
+| Logic | `IF` / `SI`, `AND` / `Y`, `OR` / `O`, `NOT` / `NO`, `IFERROR` / `SI.ERROR` |
+| Conditional | `SUMIF` / `SUMAR.SI`, `COUNTIF` / `CONTAR.SI`, `AVERAGEIF` / `PROMEDIO.SI` |
+| Lookup | `VLOOKUP` / `BUSCARV` (exact match) |
+| Text | `CONCAT` and `CONCATENATE` / `CONCAT` and `CONCATENAR`, `LEN` / `LARGO`, `UPPER` / `MAYUSC`, `LOWER` / `MINUSC`, `TRIM` / `ESPACIOS`, `LEFT` / `IZQUIERDA`, `RIGHT` / `DERECHA` |
+| Dates | `TODAY` / `HOY` |
+
+Errors: a cell that cannot be computed shows one of these codes, and formulas that use it propagate it (except `IFERROR` / `SI.ERROR`).
+
+| Code | Meaning |
+|---|---|
+| `#DIV/0!` | Division by zero |
+| `#REF!` | The reference points at a deleted row or column, or outside the grid |
+| `#NAME?` | Unknown function name |
+| `#VALUE!` | A value of the wrong type, or a formula that does not parse |
+| `#N/A` | A lookup found no match |
+| `#NUM!` | An invalid number, such as the square root of a negative |
+| `#CIRC!` | Circular reference |
+
+Older versions of Egaku do not know the `sheet` node and cannot show it; a fallback for them is not defined yet. A linked chart is still readable there, because it keeps its own copy of the data.
 
 ## canvases/dgm_<id>.json
 
@@ -152,7 +233,7 @@ The shape keys of each library are listed in [shapes.md](shapes.md).
 
 ## IDs
 
-Every ID is a prefixed ULID: `dgm_`, `cht_`, or `el_` followed by the ULID. IDs are unique within the document, sortable by creation time, and safe to use in file names.
+Every ID is a prefixed ULID: `dgm_`, `cht_`, `sht_`, or `el_` followed by the ULID. IDs are unique within the document, sortable by creation time, and safe to use in file names.
 
 ## Runtime API
 

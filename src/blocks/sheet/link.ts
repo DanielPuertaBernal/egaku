@@ -1,19 +1,114 @@
 // Linked charts: a chart made from a table range keeps a synced copy of that range.
-// STUB written by the parent for parallel work: writer T3 replaces this file.
 import { Extension, type Editor } from "@tiptap/core";
+import type { Node as ProseNode } from "@tiptap/pm/model";
+import { NodeSelection, Plugin, PluginKey } from "@tiptap/pm/state";
+import { ulid } from "ulid";
+
+import type { ChartAttrs, ChartTable, SheetAttrs } from "../../format/types";
+import { evaluateSheet, parseRange, rangeToChartTable } from "./engine";
+
+/** Table of a chart's source range, or null when that range has no data to chart. */
+export function computeLinkedTable(sheet: SheetAttrs, range: string): ChartTable | null {
+  if (!parseRange(range)) return null;
+  const table = rangeToChartTable(sheet, evaluateSheet(sheet), range);
+  return table.columns.length > 0 && table.rows.length > 0 ? table : null;
+}
+
+/** Finds a table block by its id: the node and its document position. */
+export function findSheet(doc: ProseNode, sheetId: string): { node: ProseNode; pos: number } | null {
+  let found: { node: ProseNode; pos: number } | null = null;
+  doc.descendants((node, pos) => {
+    if (found) return false;
+    if (node.type.name === "sheet" && node.attrs.id === sheetId) found = { node, pos };
+    return node.isBlock && !node.isTextblock && !node.isAtom;
+  });
+  return found;
+}
 
 /**
  * Inserts a chart after the table `sheetId`, linked to `range` (for example "A1:C5").
  * Returns false when the table or the range is not usable.
  */
 export function createLinkedChart(editor: Editor, sheetId: string, range: string): boolean {
-  void editor;
-  void sheetId;
-  void range;
-  return false;
+  const { state, view } = editor;
+  const sheet = findSheet(state.doc, sheetId);
+  const type = state.schema.nodes.chart;
+  if (!sheet || !type) return false;
+  const attrs = sheet.node.attrs as SheetAttrs;
+  const table = computeLinkedTable(attrs, range);
+  if (!table) return false;
+  const chart: ChartAttrs = {
+    id: `cht_${ulid()}`,
+    kind: "bar",
+    title: attrs.name,
+    table,
+    options: { stacked: false, legend: true },
+    source: { sheetId, range },
+  };
+  const at = sheet.pos + sheet.node.nodeSize;
+  const tr = state.tr.insert(at, type.create(chart));
+  tr.setSelection(NodeSelection.create(tr.doc, at)).scrollIntoView();
+  view.dispatch(tr);
+  return true;
 }
 
-/** Keeps every linked chart's `table` in step with its source table. */
+const sameTable = (a: ChartTable, b: ChartTable) => JSON.stringify(a) === JSON.stringify(b);
+
+/** The sheets of `doc` by id. */
+function sheetsOf(doc: ProseNode): Map<string, SheetAttrs> {
+  const sheets = new Map<string, SheetAttrs>();
+  doc.descendants((node) => {
+    if (node.type.name === "sheet") sheets.set(String(node.attrs.id), node.attrs as SheetAttrs);
+    return node.isBlock && !node.isTextblock && !node.isAtom;
+  });
+  return sheets;
+}
+
+/** Attributes that decide the computed values; a rename or a column resize does not change them. */
+const sameData = (a: SheetAttrs, b: SheetAttrs) =>
+  a === b || (a.cells === b.cells && a.rows === b.rows && a.columns === b.columns && a.headerRow === b.headerRow);
+
+export const sheetChartLinkKey = new PluginKey("sheetChartLink");
+
+/**
+ * Keeps every linked chart's `table` in step with its source table. The update is appended to the
+ * transaction that changed the table, so undo reverts both in one step. A chart whose table was
+ * deleted keeps its last data.
+ */
 export const SheetChartLink = Extension.create({
   name: "sheetChartLink",
+
+  addProseMirrorPlugins() {
+    return [
+      new Plugin({
+        key: sheetChartLinkKey,
+        appendTransaction(transactions, oldState, newState) {
+          if (!transactions.some((tr) => tr.docChanged)) return null;
+          const before = sheetsOf(oldState.doc);
+          const after = sheetsOf(newState.doc);
+          const changed = new Map<string, SheetAttrs>();
+          for (const [id, attrs] of after) {
+            const old = before.get(id);
+            if (!old || !sameData(old, attrs)) changed.set(id, attrs);
+          }
+          if (changed.size === 0) return null;
+
+          const tables = new Map<string, ChartTable | null>();
+          const tr = newState.tr;
+          newState.doc.descendants((node, pos) => {
+            if (node.type.name !== "chart") return node.isBlock && !node.isTextblock && !node.isAtom;
+            const attrs = node.attrs as ChartAttrs;
+            const sheet = attrs.source ? changed.get(attrs.source.sheetId) : undefined;
+            if (!attrs.source || !sheet) return false;
+            const key = `${attrs.source.sheetId}|${attrs.source.range}`;
+            if (!tables.has(key)) tables.set(key, computeLinkedTable(sheet, attrs.source.range));
+            const table = tables.get(key);
+            if (table && !sameTable(table, attrs.table)) tr.setNodeMarkup(pos, undefined, { ...attrs, table });
+            return false;
+          });
+          return tr.docChanged ? tr : null;
+        },
+      }),
+    ];
+  },
 });

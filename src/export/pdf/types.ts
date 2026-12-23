@@ -8,7 +8,7 @@ export type DrawOp =
   | { type: "line"; x1: number; y1: number; x2: number; y2: number; width: number; color: string }
   | { type: "ellipse"; cx: number; cy: number; r: number; filled: boolean; color: string }
   | { type: "link"; x: number; y: number; w: number; h: number; url: string }
-  /** `key` is `image:<assetId>`, `diagram:<id>` or `chart:<id>`; the renderer resolves it. */
+  /** `key` is `image:<assetId>`, `diagram:<id>`, `chart:<id>` or `sheet:<id>:<part>`; the renderer resolves it. */
   | { type: "image"; x: number; y: number; w: number; h: number; key: string }
   | { type: "svg"; x: number; y: number; w: number; h: number; key: string };
 
@@ -23,10 +23,27 @@ export interface Measurer {
 /** Natural size in CSS pixels of a media resource, or null when it could not be loaded. */
 export type MediaSize = { width: number; height: number } | null;
 
+/**
+ * Natural size of a table, in CSS pixels. It is drawn as one SVG per row so that it can break
+ * across pages: `sheet:<id>:h` is the header row and `sheet:<id>:<row>` a body row (0-based).
+ */
+export type SheetMediaSize = {
+  width: number;
+  rowHeight: number;
+  /** Whether `sheet:<id>:h` exists. */
+  header: boolean;
+  /** Body rows `[first, end)`, as row numbers of the table. */
+  first: number;
+  end: number;
+  name: string;
+} | null;
+
 export interface MediaSizes {
   images: Record<string, MediaSize>;
   diagrams: Record<string, MediaSize>;
   charts: Record<string, MediaSize>;
+  /** Absent in documents without tables. */
+  sheets?: Record<string, SheetMediaSize>;
 }
 
 export interface PageGeometry {
