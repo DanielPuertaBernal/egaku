@@ -2,6 +2,7 @@ import { NodeViewWrapper, type ReactNodeViewProps } from "@tiptap/react";
 import { useEffect, useId, useRef, useState } from "react";
 
 import { useSession } from "../../app/session";
+import { useI18n } from "../../i18n";
 import type { ChartAttrs } from "../../format/types";
 import "./chart.css";
 import { ChartSummaryTable } from "./ChartSummaryTable";
@@ -12,6 +13,7 @@ import { chartLabel } from "./summary";
 
 export function ChartView({ node, selected, updateAttributes }: ReactNodeViewProps) {
   const { readOnly } = useSession();
+  const { t, locale } = useI18n();
   const attrs = node.attrs as ChartAttrs;
   const editorId = useId();
   const [editing, setEditing] = useState(false);
@@ -33,8 +35,8 @@ export function ChartView({ node, selected, updateAttributes }: ReactNodeViewPro
   }, []);
 
   useEffect(() => {
-    chart.current?.setOption(buildChartOption(attrs), true);
-  }, [attrs]);
+    chart.current?.setOption(buildChartOption(attrs, locale), true);
+  }, [attrs, locale]);
 
   const open = editing && !readOnly;
   return (
@@ -44,9 +46,9 @@ export function ChartView({ node, selected, updateAttributes }: ReactNodeViewPro
           className="chart-block__canvas"
           ref={host}
           role="img"
-          aria-label={chartLabel(attrs)}
+          aria-label={chartLabel(attrs, t)}
         />
-        <ChartSummaryTable attrs={attrs} locale={navigator.languages as string[]} />
+        <ChartSummaryTable attrs={attrs} locale={locale} />
         {!readOnly && (
           <div className="chart-block__bar" data-export-ignore contentEditable={false}>
             <button
@@ -56,7 +58,7 @@ export function ChartView({ node, selected, updateAttributes }: ReactNodeViewPro
               aria-controls={open ? editorId : undefined}
               onClick={() => setEditing((v) => !v)}
             >
-              {open ? "Done" : "Edit data"}
+              {open ? t("chart.done") : t("chart.editData")}
             </button>
           </div>
         )}

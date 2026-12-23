@@ -14,8 +14,11 @@ const FONT = '"IBM Plex Sans", system-ui, sans-serif';
 const num = (cell: ChartCell): number | null =>
   typeof cell === "number" && Number.isFinite(cell) ? cell : null;
 
-/** Builds the ECharts option shared by the block and the SVG export. */
-export function buildChartOption(attrs: ChartAttrs): EChartsCoreOption {
+/**
+ * Builds the ECharts option shared by the block and the SVG export. `locale`
+ * only affects tooltip numbers, which exist on screen but never in an export.
+ */
+export function buildChartOption(attrs: ChartAttrs, locale?: string): EChartsCoreOption {
   const { kind, title, table, options } = attrs;
   const categories = table.rows.map((r) => (r[0] === null || r[0] === undefined ? "" : String(r[0])));
   const seriesNames = table.columns.slice(1);
@@ -43,7 +46,7 @@ export function buildChartOption(attrs: ChartAttrs): EChartsCoreOption {
     },
     tooltip: {
       trigger: kind === "pie" || kind === "scatter" ? "item" : "axis",
-      valueFormatter: (v: unknown) => (typeof v === "number" ? formatNumber(v) : String(v ?? "")),
+      valueFormatter: (v: unknown) => (typeof v === "number" ? formatNumber(v, locale) : String(v ?? "")),
     },
   };
   const grid = {

@@ -1,3 +1,4 @@
+import { getI18n } from "../../i18n";
 import type { ChartTable } from "../../format/types";
 import { parseCell } from "./clipboard";
 
@@ -5,9 +6,10 @@ export function addRow(table: ChartTable): ChartTable {
   return { ...table, rows: [...table.rows, table.columns.map(() => null)] };
 }
 
-export function addColumn(table: ChartTable): ChartTable {
+/** `name` is the new series' header; it defaults to "Series N" in the current language. */
+export function addColumn(table: ChartTable, name = getI18n().t("chart.seriesDefault", { n: table.columns.length })): ChartTable {
   return {
-    columns: [...table.columns, `Series ${table.columns.length}`],
+    columns: [...table.columns, name],
     rows: table.rows.map((r) => [...r, null]),
   };
 }

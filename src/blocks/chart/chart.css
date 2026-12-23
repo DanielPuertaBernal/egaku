@@ -1,7 +1,10 @@
+/* The chart stays on white paper in both themes: its colors are fixed and exports are light. */
 .chart-block__canvas {
   width: 100%;
   height: 360px;
-  background: var(--sheet);
+  background: var(--figure-bg);
+  border: 1px solid var(--figure-line);
+  box-sizing: border-box;
 }
 
 /* Visually hidden, still exposed to assistive technology. */
@@ -43,19 +46,20 @@
 .chart-block__toggle[aria-expanded="true"] {
   background: var(--ai);
   border-color: var(--ai);
-  color: var(--sheet);
+  color: var(--on-ai);
 }
 
 .chart-block__toggle[aria-expanded="true"]:hover {
-  background: color-mix(in srgb, var(--ai) 85%, black);
+  background: color-mix(in srgb, var(--ai) 85%, var(--ink));
 }
 
 .chart-editor {
+  --chart-editor-bg: color-mix(in srgb, var(--desk) 55%, var(--sheet));
   margin-top: 8px;
   padding: 12px;
   border: 1px solid var(--line);
   border-radius: var(--radius-control);
-  background: #f7f9fb;
+  background: var(--chart-editor-bg);
   font-family: var(--font-ui);
   font-size: 13px;
   color: var(--ink);
@@ -192,7 +196,7 @@
 
 .chart-editor__icon:hover:not(:disabled) {
   color: var(--danger);
-  background: rgb(179 38 30 / 8%);
+  background: color-mix(in srgb, var(--danger) 12%, transparent);
 }
 
 .chart-editor__icon:disabled {

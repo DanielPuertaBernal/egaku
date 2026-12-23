@@ -1,24 +1,34 @@
+import { getI18n, type T } from "../../i18n";
 import type { ChartAttrs, ChartCell, ChartKind } from "../../format/types";
 
-const KIND_NAMES: Record<ChartKind, string> = {
+const KIND_KEYS = {
   bar: "Bar",
   line: "Line",
   area: "Area",
   pie: "Pie",
   scatter: "Scatter",
-};
+} as const satisfies Record<ChartKind, string>;
 
-export const kindName = (kind: ChartKind) => KIND_NAMES[kind];
+/** Name of a chart kind ("Bar chart"), in the current language. */
+export const kindName = (kind: ChartKind, t: T = getI18n().t) => t(`chart.name${KIND_KEYS[kind]}`);
 
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+/** Short name of a kind for the type select ("Bar"). */
+export const kindOption = (kind: ChartKind, t: T = getI18n().t) => t(`chart.kind${KIND_KEYS[kind]}`);
+
+/** Caption of the summary table when the chart has no title. */
+export const summaryCaption = (kind: ChartKind, t: T = getI18n().t) => t(`chart.summary${KIND_KEYS[kind]}`);
 
 /** Accessible name of the chart: kind, title and data size. */
-export function chartLabel(attrs: ChartAttrs): string {
+export function chartLabel(attrs: ChartAttrs, t: T = getI18n().t): string {
   const title = attrs.title.trim();
-  const head = `${kindName(attrs.kind)} chart${title ? `: ${title}` : ""}`;
-  const categories = plural(attrs.table.rows.length, "category", "categories");
-  const series = plural(Math.max(attrs.table.columns.length - 1, 0), "series", "series");
-  return `${head}. ${categories}, ${series}.`;
+  const rows = attrs.table.rows.length;
+  const columns = Math.max(attrs.table.columns.length - 1, 0);
+  return t(title ? "chart.labelWithTitle" : "chart.labelNoTitle", {
+    name: kindName(attrs.kind, t),
+    title,
+    categories: t(rows === 1 ? "chart.categoriesOne" : "chart.categoriesOther", { count: rows }),
+    series: t(columns === 1 ? "chart.seriesCountOne" : "chart.seriesCountOther", { count: columns }),
+  });
 }
 
 /** Locale-aware display of a cell; text and empty cells pass through. */
