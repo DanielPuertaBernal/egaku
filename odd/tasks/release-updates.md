@@ -15,8 +15,8 @@ Objective: a polished public README with screenshots and download buttons, a log
 
 | ID | Specs | Route | Status | Commit |
 |---|---|---|---|---|
-| T1 | S1, S3, S4, S6 | delegated writer R (parallel) | pending | |
-| T2 | S2, S5, S6 | delegated writer U (parallel) | pending | |
+| T1 | S1, S3, S4, S6 | delegated writer R (parallel) | done | 1b9d2eb |
+| T2 | S2, S5, S6 | delegated writer U (parallel) | done | ec88643, c550b6f |
 | T3 | S2, S5 | inline: signing secret, merge PR, tag, watch CI, verify release | pending | |
 
 Risk: item 2 (update signing key) and item 5 (release CI, installers): independent verifier before tagging.
@@ -24,3 +24,5 @@ Risk: item 2 (update signing key) and item 5 (release CI, installers): independe
 ## Log
 
 - L1 (2026-12-22, user): "laza una agren especializado de en el redme agrega fotos del producito publicar una release crear un logo y poner los botones para descargar de widows y linux ademas, laza un agente en que desarrolle la forma de que las personas no tnega que bajase cada acutlizacion sion que el cheqeu si hay aculizacioens en el rpo cada dia en al nuche o agrega un boton en la configuracion de buiscar aculizcioens y descargar la aculizacion"
+- L2: R and U done. U paused once: pnpm add would have written through the shared node_modules symlink; the parent gave the worktree its own node_modules after R finished. Signing key at ~/.tauri/egaku-updater.key (no password), public key in tauri.conf.json.
+- L3: Independent verifier: no blockers; applied its note to prefer NSIS in latest.json. Local signed AppImage build OK (Egaku_0.3.0_amd64.AppImage + .sig). pnpm test 1046 passed, tsc clean, cargo test passed.
