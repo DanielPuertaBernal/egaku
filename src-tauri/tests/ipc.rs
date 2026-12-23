@@ -163,5 +163,5 @@ fn the_ui_round_trip_works_through_ipc() {
         &[],
     )
     .unwrap_err();
-    assert!(error.as_str().unwrap().contains("is not open"), "{error}");
+    assert_eq!(error["code"], "unknown_session", "{error}");
 }

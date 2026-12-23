@@ -164,3 +164,32 @@ fn resources_are_served_by_session_kind_and_id() {
     assert!(sessions.resource("/999/assets/x.png").is_none());
     assert!(sessions.resource("/not-a-path").is_none());
 }
+
+#[test]
+fn errors_reach_the_ui_as_codes_with_parameters() {
+    let as_json = |e: SessionError| serde_json::to_value(e).unwrap();
+
+    let unknown = as_json(SessionError::UnknownSession(7));
+    assert_eq!(unknown["code"], "unknown_session");
+    assert!(unknown["message"].as_str().unwrap().contains("not open"));
+
+    let too_large = as_json(SessionError::Format(format::FormatError::TooLarge(
+        "document.json".into(),
+    )));
+    assert_eq!(too_large["code"], "too_large");
+    assert_eq!(too_large["params"]["entry"], "document.json");
+
+    let version = as_json(SessionError::Format(
+        format::FormatError::UnsupportedVersion(0),
+    ));
+    assert_eq!(version["code"], "unsupported_version");
+    assert_eq!(version["params"]["version"], 0);
+
+    assert_eq!(as_json(SessionError::ReadOnly)["code"], "read_only");
+    assert_eq!(as_json(SessionError::NoPath)["code"], "no_path");
+    let request = as_json(SessionError::InvalidRequest("bad".into()));
+    assert_eq!(
+        (request["code"].clone(), request["params"]["detail"].clone()),
+        (json!("invalid_request"), json!("bad"))
+    );
+}

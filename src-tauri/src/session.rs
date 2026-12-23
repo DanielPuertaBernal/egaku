@@ -25,9 +25,71 @@ pub enum SessionError {
     InvalidRequest(String),
 }
 
+impl SessionError {
+    /// Stable code and parameters the UI translates (src/i18n/messages/errors.ts).
+    fn code_and_params(&self) -> (&'static str, serde_json::Map<String, Value>) {
+        let mut params = serde_json::Map::new();
+        let mut param = |name: &str, value: Value| {
+            params.insert(name.to_owned(), value);
+        };
+        let code = match self {
+            SessionError::Format(error) => match error {
+                FormatError::Io(e) => {
+                    param("detail", e.to_string().into());
+                    "io"
+                }
+                FormatError::Zip(e) => {
+                    param("detail", e.to_string().into());
+                    "zip"
+                }
+                FormatError::Json { entry, .. } => {
+                    param("entry", entry.clone().into());
+                    "json"
+                }
+                FormatError::NotEgaku => "not_egaku",
+                FormatError::MissingEntry(entry) => {
+                    param("entry", entry.clone().into());
+                    "missing_entry"
+                }
+                FormatError::UnsupportedVersion(version) => {
+                    param("version", (*version).into());
+                    "unsupported_version"
+                }
+                FormatError::UnsupportedImage => "unsupported_image",
+                FormatError::TooLarge(entry) => {
+                    param("entry", entry.clone().into());
+                    "too_large"
+                }
+                FormatError::InvalidId(id) => {
+                    param("id", id.clone().into());
+                    "invalid_id"
+                }
+            },
+            SessionError::UnknownSession(id) => {
+                param("session", (*id).into());
+                "unknown_session"
+            }
+            SessionError::ReadOnly => "read_only",
+            SessionError::NoPath => "no_path",
+            SessionError::InvalidRequest(detail) => {
+                param("detail", detail.clone().into());
+                "invalid_request"
+            }
+        };
+        (code, params)
+    }
+}
+
+/// Sent to the UI as `{ code, message, params }`; `message` is the English text.
 impl Serialize for SessionError {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        serializer.serialize_str(&self.to_string())
+        use serde::ser::SerializeStruct;
+        let (code, params) = self.code_and_params();
+        let mut error = serializer.serialize_struct("SessionError", 3)?;
+        error.serialize_field("code", code)?;
+        error.serialize_field("message", &self.to_string())?;
+        error.serialize_field("params", &params)?;
+        error.end()
     }
 }
 

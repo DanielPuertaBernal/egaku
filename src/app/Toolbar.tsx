@@ -6,6 +6,7 @@ import { createChartAttrs } from "../blocks/chart";
 import { createDiagramAttrs } from "../blocks/diagram";
 import { insertBlock } from "../editor/insertBlock";
 import { ExportMenu, type ExportKind } from "./ExportMenu";
+import { SettingsMenu } from "./SettingsMenu";
 
 interface ToolbarProps {
   editor: Editor | null;
@@ -121,6 +122,7 @@ export function Toolbar(props: ToolbarProps) {
       <div className="toolbar__spacer" />
 
       <ExportMenu disabled={!editor} onExport={props.onExport} />
+      <SettingsMenu />
     </header>
   );
 }

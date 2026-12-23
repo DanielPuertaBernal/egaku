@@ -1,5 +1,7 @@
-/* Design tokens shared by every part of the app. */
-:root {
+/* Design tokens shared by every part of the app. `[data-theme="light"]`
+   forces the light values inside a subtree (for example an export capture). */
+:root,
+[data-theme="light"] {
   --desk: #eef1f4;
   --sheet: #ffffff;
   --ink: #1c2430;
@@ -10,6 +12,12 @@
   --ai-soft: #e3eaf4;
   --shu: #c8372d;
   --danger: #b3261e;
+  /* Text and icons on an --ai background (primary buttons). */
+  --on-ai: #ffffff;
+  /* Figures (diagram previews, charts) stay on white paper in every theme, so
+     what you see matches what the exports produce. */
+  --figure-bg: #ffffff;
+  --figure-line: #d5dbe3;
 
   --font-ui: "IBM Plex Sans", system-ui, sans-serif;
   --font-doc: "Source Serif 4 Variable", Georgia, serif;
@@ -22,4 +30,24 @@
 
   --toolbar-height: 48px;
   --sheet-width: 760px;
+}
+
+/* Dark appearance. Every text pair keeps WCAG AA contrast (4.5:1 or more). */
+:root[data-theme="dark"] {
+  --desk: #11151b;
+  --sheet: #1a2029;
+  --ink: #e4e8ee;
+  --ink-muted: #a2abb8;
+  --line: #2c3441;
+  --line-strong: #4a5464;
+  --ai: #93b4e6;
+  --ai-soft: #233148;
+  --shu: #e86a5f;
+  --danger: #f08a80;
+  --on-ai: #0e1520;
+  --figure-bg: #ffffff;
+  --figure-line: #4a5464;
+
+  --shadow-sheet: 0 1px 2px rgb(0 0 0 / 40%), 0 8px 24px rgb(0 0 0 / 35%);
+  --shadow-popover: 0 4px 16px rgb(0 0 0 / 50%);
 }

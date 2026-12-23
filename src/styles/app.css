@@ -19,7 +19,7 @@ body,
 }
 
 html {
-  color-scheme: light;
+  color-scheme: light dark;
   -webkit-tap-highlight-color: transparent;
 }
 
@@ -286,6 +286,36 @@ button {
   display: block;
   color: var(--ink-muted);
   font-size: 12px;
+}
+
+.menu__heading {
+  padding: 8px 10px 4px;
+  color: var(--ink-muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.menu__separator {
+  height: 1px;
+  margin: 4px 0;
+  background: var(--line);
+}
+
+.menu__item--radio {
+  position: relative;
+  padding-left: 30px;
+}
+
+.menu__item--radio[aria-checked="true"]::before {
+  content: "";
+  position: absolute;
+  left: 12px;
+  top: 50%;
+  width: 8px;
+  height: 8px;
+  margin-top: -4px;
+  border-radius: 50%;
+  background: var(--ai);
 }
 
 /* ── Status messages ────────────────────────────────────────────────── */
