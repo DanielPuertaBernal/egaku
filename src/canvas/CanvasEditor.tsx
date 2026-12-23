@@ -143,6 +143,11 @@ const TOOLS: { tool: Tool; label: Parameters<T>[0]; key: string; icon: ReactElem
   { tool: "text", label: "canvas.toolText", key: "T", icon: <TextIcon /> },
   { tool: "line", label: "canvas.toolLine", key: "L", icon: <LineIcon /> },
 ];
+/** The line tool stays on so several connections can be drawn in a row; Escape ends it. */
+export function toolAfterCreate(tool: Tool): Tool {
+  return tool === "line" ? "line" : "select";
+}
+
 const TOOL_KEYS: Record<string, Tool> = { v: "select", r: "basic.rect", o: "basic.ellipse", d: "basic.diamond", t: "text", l: "line" };
 
 /** Space between a selection box and its rotation handle, in screen pixels. */
@@ -764,7 +769,7 @@ export function CanvasEditor({ diagramId, onClose }: CanvasEditorProps) {
         if (next) {
           commit(next);
           setSelection([d.id]);
-          setTool("select");
+          setTool(toolAfterCreate(d.tool));
         } else if (d.tool !== "line") {
           // A plain click places the element at its default size.
           const size = d.tool === "text" ? TEXT_SIZE : (getShape(d.tool)?.size ?? { w: 140, h: 80 });
@@ -1148,6 +1153,7 @@ export function CanvasEditor({ diagramId, onClose }: CanvasEditorProps) {
         {libraryOpen && <ShapeLibrary onPlace={placeShape} isOverStage={isOverStage} />}
 
         <div className="cv-stage" ref={stageRef} style={{ cursor }}>
+          {tool === "line" && status === "ready" && <p className="cv-stage__tip">{t("canvas.lineToolTip")}</p>}
           {status === "loading" && <p className="cv-stage__msg">{t("canvas.loading")}</p>}
           {status === "error" && <p className="cv-stage__msg">{error}</p>}
           {displayCanvas && (

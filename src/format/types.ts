@@ -87,9 +87,13 @@ export interface Groupable {
   groupId?: string;
 }
 
+/** How a stroke is drawn. Absent means `solid`. */
+export type LineDash = "solid" | "dashed" | "dotted";
+
 export interface Stroke {
   stroke: string;
   strokeWidth: number;
+  dash?: LineDash;
 }
 
 export interface TextContent {
@@ -121,7 +125,20 @@ export type ConnectorEnd =
   | { elementId: string; anchor: "auto" | "top" | "right" | "bottom" | "left" }
   | { point: [number, number] };
 
-export type ArrowHead = "none" | "arrow" | "triangle" | "circle";
+export type ArrowHead =
+  | "none"
+  | "arrow"
+  | "triangle"
+  | "circle"
+  | "triangleOpen"
+  | "diamond"
+  | "diamondOpen"
+  | "one"
+  | "onlyOne"
+  | "zeroOrOne"
+  | "many"
+  | "oneOrMany"
+  | "zeroOrMany";
 
 export interface ConnectorElement extends Groupable {
   type: "connector";

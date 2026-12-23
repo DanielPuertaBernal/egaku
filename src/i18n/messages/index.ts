@@ -5,7 +5,9 @@ import { chart } from "./chart";
 import { errors } from "./errors";
 import { exportMessages } from "./export";
 import { settings } from "./settings";
+import { shapes } from "./shapes";
+import { updates } from "./updates";
 
-export const catalog = { app, canvas, chart, errors, export: exportMessages, settings };
+export const catalog = { app, canvas, chart, errors, export: exportMessages, settings, shapes, updates };
 
 export type AppCatalog = typeof catalog;

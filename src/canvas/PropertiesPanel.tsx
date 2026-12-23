@@ -4,6 +4,7 @@ import type {
   CanvasElement,
   ConnectorElement,
   ImageElement,
+  LineDash,
   ShapeElement,
   TextElement,
 } from "../format/types";
@@ -12,7 +13,7 @@ import { expandGroups } from "./model";
 import { AlignCenterIcon, AlignLeftIcon, AlignRightIcon } from "./icons";
 
 export interface PanelActions {
-  style(patch: { fill?: string; stroke?: string; strokeWidth?: number }, coalesce: string): void;
+  style(patch: { fill?: string; stroke?: string; strokeWidth?: number; dash?: LineDash }, coalesce: string): void;
   text(patch: { fontSize?: number; align?: "left" | "center" | "right" }, coalesce: string): void;
   arrows(patch: { startArrow?: ArrowHead; endArrow?: ArrowHead }): void;
   rotate(degrees: number, coalesce: string): void;
@@ -192,6 +193,19 @@ export function PropertiesPanel({
               }}
             />
           </div>
+          <div className="cv-field">
+            <label htmlFor="cv-dash">{t("canvas.lineStyle")}</label>
+            <select
+              id="cv-dash"
+              name="line-style"
+              value={firstStroked.style.dash ?? "solid"}
+              onChange={(e) => actions.style({ dash: e.target.value as LineDash }, "dash")}
+            >
+              <option value="solid">{t("canvas.lineSolid")}</option>
+              <option value="dashed">{t("canvas.lineDashed")}</option>
+              <option value="dotted">{t("canvas.lineDotted")}</option>
+            </select>
+          </div>
         </>
       )}
 
@@ -283,17 +297,18 @@ export function PropertiesPanel({
         </div>
       )}
 
+      {/* One end per row: names such as "Zero or many" do not fit side by side. */}
       {firstLine && (
-        <div className="cv-field cv-field--pair">
-          <div>
+        <>
+          <div className="cv-field">
             <label htmlFor="cv-start">{t("canvas.startArrow")}</label>
             <ArrowSelect id="cv-start" value={firstLine.startArrow} onChange={(v) => actions.arrows({ startArrow: v })} />
           </div>
-          <div>
+          <div className="cv-field">
             <label htmlFor="cv-end">{t("canvas.endArrow")}</label>
             <ArrowSelect id="cv-end" value={firstLine.endArrow} onChange={(v) => actions.arrows({ endArrow: v })} />
           </div>
-        </div>
+        </>
       )}
 
       {elements.length > 0 && (
@@ -342,10 +357,25 @@ function ArrowSelect({
   const { t } = useI18n();
   return (
     <select id={id} name={id} value={value} onChange={(e) => onChange(e.target.value as ArrowHead)}>
-      <option value="none">{t("canvas.arrowNone")}</option>
-      <option value="arrow">{t("canvas.arrowArrow")}</option>
-      <option value="triangle">{t("canvas.arrowTriangle")}</option>
-      <option value="circle">{t("canvas.arrowCircle")}</option>
+      <optgroup label={t("canvas.arrowGroupGeneral")}>
+        <option value="none">{t("canvas.arrowNone")}</option>
+        <option value="arrow">{t("canvas.arrowArrow")}</option>
+        <option value="triangle">{t("canvas.arrowTriangle")}</option>
+        <option value="circle">{t("canvas.arrowCircle")}</option>
+      </optgroup>
+      <optgroup label={t("canvas.arrowGroupUml")}>
+        <option value="triangleOpen">{t("canvas.arrowTriangleOpen")}</option>
+        <option value="diamond">{t("canvas.arrowDiamond")}</option>
+        <option value="diamondOpen">{t("canvas.arrowDiamondOpen")}</option>
+      </optgroup>
+      <optgroup label={t("canvas.arrowGroupEr")}>
+        <option value="one">{t("canvas.arrowOne")}</option>
+        <option value="onlyOne">{t("canvas.arrowOnlyOne")}</option>
+        <option value="zeroOrOne">{t("canvas.arrowZeroOrOne")}</option>
+        <option value="many">{t("canvas.arrowMany")}</option>
+        <option value="oneOrMany">{t("canvas.arrowOneOrMany")}</option>
+        <option value="zeroOrMany">{t("canvas.arrowZeroOrMany")}</option>
+      </optgroup>
     </select>
   );
 }

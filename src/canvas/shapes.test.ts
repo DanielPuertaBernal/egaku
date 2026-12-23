@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import type { Canvas, CanvasElement } from "../format/types";
 import { hitTest } from "./geometry";
+import { createShape } from "./model";
 import { renderCanvasSvg } from "./render";
 import { LIBRARIES, SHAPES, classSections, getShape, isKnownShape, shapesByLibrary } from "./shapes";
 
@@ -49,7 +50,7 @@ describe("shape registry", () => {
     }
   });
 
-  it.each(REQUIRED)("%s has a non-empty outline and a text box", (key) => {
+  it.each(SHAPES.map((s) => s.key))("%s has a non-empty outline and a text box", (key) => {
     const def = getShape(key)!;
     const d = def.outline(120, 90);
     expect(d).toMatch(/^M/);
@@ -60,7 +61,7 @@ describe("shape registry", () => {
     expect(t.h).toBeGreaterThan(0);
   });
 
-  it.each(REQUIRED)("%s renders in renderCanvasSvg and can be hit", (key) => {
+  it.each(SHAPES.map((s) => s.key))("%s renders in renderCanvasSvg and can be hit", (key) => {
     const c = canvasWith(key, "Label");
     const svg = renderCanvasSvg(c, noImages);
     const doc = new DOMParser().parseFromString(svg, "image/svg+xml");
@@ -69,8 +70,20 @@ describe("shape registry", () => {
     expect(g.querySelector("path, rect, ellipse, polygon")).not.toBeNull();
     expect(g.textContent).toContain("Label");
     expect(g.textContent).not.toContain(key);
-    expect(hitTest(c, [70, 65], 0)).toBe("a");
+    if (getShape(key)!.container) {
+      // Containers take clicks on their border, not inside, so shapes within stay clickable.
+      expect(hitTest(c, [13, 65], 0)).toBe("a");
+      expect(hitTest(c, [70, 65], 0)).toBeNull();
+    } else {
+      expect(hitTest(c, [70, 65], 0)).toBe("a");
+    }
     expect(hitTest(c, [500, 500], 0)).toBeNull();
+  });
+
+  it("places containers without fill and other shapes with the default fill", () => {
+    expect(createShape("network.subnet", { x: 0, y: 0, w: 240, h: 160 }).element.style.fill).toBe("none");
+    expect(createShape("uml.swimlane", { x: 0, y: 0, w: 180, h: 280 }).element.style.fill).toBe("none");
+    expect(createShape("basic.rect", { x: 0, y: 0, w: 100, h: 60 }).element.style.fill).not.toBe("none");
   });
 
   it("keeps the basic shapes drawn as before", () => {
@@ -110,7 +123,7 @@ describe("shape registry", () => {
 
   it("searches by label, key and description, grouped by library", () => {
     const all = shapesByLibrary("");
-    expect(all.map((g) => g.library.id)).toEqual(["basic", "flow", "uml", "infra"]);
+    expect(all.map((g) => g.library.id)).toEqual(["basic", "flow", "uml", "er", "infra", "network", "cloud"]);
     const db = shapesByLibrary("database").flatMap((g) => g.shapes.map((s) => s.key));
     expect(db).toEqual(expect.arrayContaining(["flow.database", "infra.database"]));
     expect(shapesByLibrary("zzzzzz")).toEqual([]);

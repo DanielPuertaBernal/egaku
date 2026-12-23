@@ -128,6 +128,29 @@ describe("renderCanvasSvg", () => {
     expect(doc.documentElement.textContent).toContain("acme.widget");
   });
 
+  it("draws dashed and dotted strokes, and solid ones without a dash pattern", () => {
+    const line = (dash?: "solid" | "dashed" | "dotted"): CanvasElement => ({
+      type: "connector",
+      from: { point: [0, 0] },
+      to: { point: [100, 0] },
+      routing: "straight",
+      waypoints: [],
+      style: { stroke: "#000", strokeWidth: 2, ...(dash ? { dash } : {}) },
+      startArrow: "none",
+      endArrow: "arrow",
+    });
+    const dashOf = (el: CanvasElement) =>
+      parse(renderCanvasSvg(canvasOf([["x", el]]), noImages))
+        .querySelector("g[data-element-id] path, g[data-element-id] rect")!
+        .getAttribute("stroke-dasharray");
+    expect(dashOf(line("dashed"))).toBe("8 6");
+    expect(dashOf(line("dotted"))).toBe("2 4");
+    expect(dashOf(line("solid"))).toBeNull();
+    expect(dashOf(line())).toBeNull();
+    const dashedBox = { ...rect("basic.rect"), style: { ...style, dash: "dashed" as const } } as CanvasElement;
+    expect(dashOf(dashedBox)).toBe("8 6");
+  });
+
   it("keeps working with connector ends attached to elements", () => {
     const c = canvasOf([
       ["a", rect("basic.rect")],

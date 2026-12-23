@@ -254,6 +254,25 @@
   outline-offset: -3px;
 }
 
+/* Shown while the line tool is on: it stays on until Escape. */
+.cv-stage__tip {
+  position: absolute;
+  left: 50%;
+  bottom: 16px;
+  z-index: 4;
+  width: max-content;
+  max-width: calc(100% - 32px);
+  margin: 0;
+  padding: 6px 12px;
+  transform: translateX(-50%);
+  border-radius: var(--radius-control);
+  background: var(--ink);
+  color: var(--sheet);
+  font-size: 13px;
+  text-align: center;
+  pointer-events: none;
+}
+
 .cv-stage__msg {
   position: absolute;
   inset: 0;
