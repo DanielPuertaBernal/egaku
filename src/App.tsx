@@ -136,7 +136,7 @@ export default function App() {
           editor?.commands.focus();
         }}
       >
-        Skip to Document
+        Skip to document
       </a>
       <Toolbar
         editor={editor}

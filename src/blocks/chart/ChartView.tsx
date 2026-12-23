@@ -56,7 +56,7 @@ export function ChartView({ node, selected, updateAttributes }: ReactNodeViewPro
               aria-controls={open ? editorId : undefined}
               onClick={() => setEditing((v) => !v)}
             >
-              {open ? "Done" : "Edit Data"}
+              {open ? "Done" : "Edit data"}
             </button>
           </div>
         )}

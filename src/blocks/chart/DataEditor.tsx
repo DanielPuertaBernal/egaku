@@ -200,10 +200,10 @@ export function DataEditor({ id, attrs, onChange }: Props) {
 
       <div className="chart-editor__row">
         <button type="button" className="chart-editor__button" onClick={() => setTable(addRow(table))}>
-          Add Row
+          Add row
         </button>
         <button type="button" className="chart-editor__button" onClick={() => setTable(addColumn(table))}>
-          Add Column
+          Add column
         </button>
         <span className="chart-editor__hint">Paste cells from a spreadsheet into any cell.</span>
       </div>
