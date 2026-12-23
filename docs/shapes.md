@@ -2,6 +2,8 @@
 
 Every shape element stores a library-qualified key in `shape`, such as `flow.decision`. The editor's library panel lists these shapes; click one to place it at the center of the view, or drag it onto the canvas. Press V, R, O, D, T, or L to pick the select, rectangle, ellipse, diamond, text, or line tool.
 
+Editing shortcuts in the diagram editor: Ctrl+G groups the selection and Ctrl+Shift+G ungroups it (clicking a group member selects the whole group; double-click or Ctrl+click reaches one member). Ctrl+C, Ctrl+X, Ctrl+V and Ctrl+D copy, cut, paste and duplicate. A shape, text, or image shows a rotation handle above its box (hold Shift to snap to 15 degrees) and a Rotation field in the properties panel. Moving, resizing and drawing snap to an 8 px grid (toggle it in the top bar) and to the edges and centers of other elements; hold Alt to work without snapping.
+
 A key the app does not know (for example one from a newer version) is drawn as a dashed box labeled with the key. The element and its text are kept, and saved again unchanged.
 
 Icons and figures (the actor, interface, and infrastructure shapes) keep a label strip along the bottom of their box. Their drawing fills the rest.

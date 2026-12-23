@@ -16,7 +16,8 @@ import type {
   TextContent,
   TextElement,
 } from "../format/types";
-import { connectorEnds, type Anchor, type Point, type Rect } from "./geometry";
+import type { ClipboardPayload } from "./clipboard";
+import { connectorEnds, normalizeAngle, type Anchor, type Point, type Rect } from "./geometry";
 import { getShape } from "./shapes";
 
 export const DEFAULT_FILL = "#e3eaf4";
@@ -212,6 +213,133 @@ export function sendToBack(c: Canvas, ids: string[]): Canvas {
   const moved = c.order.filter((id) => set.has(id));
   const order = [...moved, ...rest];
   return order.every((id, i) => id === c.order[i]) ? c : { ...c, order };
+}
+
+// ── Groups ───────────────────────────────────────────────────────────────
+
+export function newGroupId(): string {
+  return `grp_${ulid()}`;
+}
+
+const groupOf = (el: CanvasElement | undefined): string | undefined => el?.groupId;
+
+/** The ids plus every other member of the groups they belong to, in canvas order. Unknown ids are dropped. */
+export function expandGroups(c: Canvas, ids: string[]): string[] {
+  const wanted = new Set(ids.filter((id) => c.elements[id]));
+  const groups = new Set<string>();
+  for (const id of wanted) {
+    const g = groupOf(c.elements[id]);
+    if (g) groups.add(g);
+  }
+  if (groups.size === 0) return [...wanted];
+  const out = new Set(wanted);
+  for (const id of c.order) if (groups.has(groupOf(c.elements[id]) ?? "")) out.add(id);
+  return [...out];
+}
+
+/**
+ * Puts two or more elements into one new group. Elements that already belong to a group
+ * bring the rest of that group along, so groups never nest and never keep a lone member.
+ */
+export function groupElements(c: Canvas, ids: string[]): Canvas {
+  const members = expandGroups(c, ids);
+  if (members.length < 2) return c;
+  const first = c.elements[members[0]].groupId;
+  if (first !== undefined && members.every((id) => c.elements[id].groupId === first)) return c;
+  const groupId = newGroupId();
+  return mapElements(c, members, (el) => ({ ...el, groupId }));
+}
+
+/** The selection after a click on `hit`: a click reaches whole groups, Ctrl reaches one member, Shift toggles. */
+export function selectOnClick(
+  c: Canvas,
+  current: string[],
+  hit: string,
+  mods: { shift?: boolean; ctrl?: boolean },
+): string[] {
+  const target = mods.ctrl ? [hit] : expandGroups(c, [hit]);
+  if (mods.shift) {
+    return current.includes(hit)
+      ? current.filter((id) => !target.includes(id))
+      : [...current, ...target.filter((id) => !current.includes(id))];
+  }
+  if (mods.ctrl) return target;
+  return current.includes(hit) ? current : target;
+}
+
+/** Dissolves every group the ids belong to. */
+export function ungroupElements(c: Canvas, ids: string[]): Canvas {
+  return mapElements(c, expandGroups(c, ids), (el) => {
+    if (el.groupId === undefined) return el;
+    const { groupId: _gone, ...rest } = el;
+    return rest as CanvasElement;
+  });
+}
+
+// ── Rotation ─────────────────────────────────────────────────────────────
+
+/** Turns boxes to `degrees` clockwise around their centers; connectors have no rotation. */
+export function setRotation(c: Canvas, ids: string[], degrees: number): Canvas {
+  const rotation = normalizeAngle(degrees);
+  return mapElements(c, ids, (el) =>
+    el.type === "connector" || (el.rotation ?? 0) === rotation ? el : { ...el, rotation },
+  );
+}
+
+// ── Clipboard ────────────────────────────────────────────────────────────
+
+/** The elements to copy: the ids plus their groups, with connector ends that leave the set turned into free points. */
+export function copyElements(c: Canvas, ids: string[]): ClipboardPayload {
+  const chosen = new Set(expandGroups(c, ids));
+  const order = c.order.filter((id) => chosen.has(id));
+  const elements: Record<string, CanvasElement> = {};
+  for (const id of order) {
+    const el = c.elements[id];
+    if (el.type !== "connector") {
+      elements[id] = structuredClone(el);
+      continue;
+    }
+    const ends = connectorEnds(c, el);
+    const keep = (end: ConnectorEnd, which: "from" | "to"): ConnectorEnd =>
+      "elementId" in end && !chosen.has(end.elementId) ? { point: ends[which].point } : end;
+    elements[id] = structuredClone({ ...el, from: keep(el.from, "from"), to: keep(el.to, "to") });
+  }
+  return { app: "egaku", kind: "elements", version: 1, elements, order };
+}
+
+/**
+ * Adds copies of a payload on top, shifted by `offset` on both axes. Copies get new element and
+ * group ids, and connectors between copied elements attach to the copies. Returns the new ids in order.
+ */
+export function pasteElements(c: Canvas, payload: ClipboardPayload, offset: number): { canvas: Canvas; ids: string[] } {
+  const order = payload.order.filter((id) => payload.elements[id]);
+  if (order.length === 0) return { canvas: c, ids: [] };
+  const idMap = new Map(order.map((id) => [id, newElementId()]));
+  const groupMap = new Map<string, string>();
+  const copies: Record<string, CanvasElement> = {};
+  for (const id of order) {
+    const el = structuredClone(payload.elements[id]);
+    if (el.groupId !== undefined) {
+      if (!groupMap.has(el.groupId)) groupMap.set(el.groupId, newGroupId());
+      el.groupId = groupMap.get(el.groupId);
+    }
+    if (el.type === "connector") {
+      const remap = (end: ConnectorEnd): ConnectorEnd =>
+        "elementId" in end ? (idMap.has(end.elementId) ? { ...end, elementId: idMap.get(end.elementId)! } : { point: [0, 0] }) : end;
+      el.from = remap(el.from);
+      el.to = remap(el.to);
+    }
+    copies[idMap.get(id)!] = el;
+  }
+  const newIds = order.map((id) => idMap.get(id)!);
+  let canvas: Canvas = { ...c, elements: { ...c.elements, ...copies }, order: [...c.order, ...newIds] };
+  canvas = moveElements(canvas, newIds, offset, offset);
+  return { canvas, ids: newIds };
+}
+
+/** Copy and paste in one step, for Ctrl+D. */
+export function duplicateElements(c: Canvas, ids: string[], offset: number): { canvas: Canvas; ids: string[] } {
+  return pasteElements(c, copyElements(c, ids), offset);
 }
 
 export function updateStyle(

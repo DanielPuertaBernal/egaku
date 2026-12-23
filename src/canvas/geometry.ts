@@ -69,6 +69,27 @@ export function resizeRect(r: Rect, handle: Handle, dx: number, dy: number, min 
   };
 }
 
+/** Degrees folded into [0, 360). */
+export function normalizeAngle(degrees: number): number {
+  if (!Number.isFinite(degrees)) return 0;
+  const a = degrees % 360;
+  return a < 0 ? a + 360 : a;
+}
+
+export const ROTATION_STEP = 15;
+
+/** The rotation that makes the box's top face the pointer; 0 when it is straight above the center. */
+export function rotationFromPointer(center: Point, pointer: Point, snap: boolean): number {
+  const deg = (Math.atan2(pointer[0] - center[0], -(pointer[1] - center[1])) * 180) / Math.PI;
+  const angle = snap ? Math.round(deg / ROTATION_STEP) * ROTATION_STEP : deg;
+  return normalizeAngle(angle) % 360 || 0;
+}
+
+/** Where the rotation handle sits: `distance` above the top middle, turned with the box. */
+export function rotationHandle(box: Rect & { rotation?: number }, distance: number): Point {
+  return rotatePoint([box.x + box.w / 2, box.y - distance], rectCenter(box), box.rotation ?? 0);
+}
+
 export function handlePoints(r: Rect): Record<Handle, Point> {
   const { x, y, w, h } = r;
   return {
@@ -81,6 +102,33 @@ export function handlePoints(r: Rect): Record<Handle, Point> {
     sw: [x, y + h],
     w: [x, y + h / 2],
   };
+}
+
+/** The eight resize handles of a box, turned with it. */
+export function rotatedHandlePoints(box: Rect & { rotation?: number }): Record<Handle, Point> {
+  const pts = handlePoints(box);
+  const c = rectCenter(box);
+  for (const h of Object.keys(pts) as Handle[]) pts[h] = rotatePoint(pts[h], c, box.rotation ?? 0);
+  return pts;
+}
+
+const OPPOSITE: Record<Handle, Handle> = { nw: "se", n: "s", ne: "sw", e: "w", se: "nw", s: "n", sw: "ne", w: "e" };
+
+/**
+ * Resizes a rotated box by dragging `handle` by a world-space delta. The change is
+ * measured along the box's own axes and the opposite corner (or edge) stays where it is.
+ */
+export function resizeRotated(box: Rect & { rotation?: number }, handle: Handle, dx: number, dy: number, min = 1): Rect {
+  const rotation = box.rotation ?? 0;
+  if (!rotation) return resizeRect(box, handle, dx, dy, min);
+  const rect: Rect = { x: box.x, y: box.y, w: box.w, h: box.h };
+  const [ldx, ldy] = rotatePoint([dx, dy], [0, 0], -rotation);
+  const next = resizeRect(rect, handle, ldx, ldy, min);
+  const fixedLocal = handlePoints(rect)[OPPOSITE[handle]];
+  const fixedWorld = rotatePoint(fixedLocal, rectCenter(rect), rotation);
+  // The same local point of the new rect, turned around the new center, must land on fixedWorld.
+  const moved = rotatePoint(fixedLocal, rectCenter(next), rotation);
+  return { ...next, x: next.x + fixedWorld[0] - moved[0], y: next.y + fixedWorld[1] - moved[1] };
 }
 
 const SIDES: Side[] = ["top", "right", "bottom", "left"];
@@ -518,10 +566,45 @@ function intersects(a: Rect, b: Rect): boolean {
   return a.x <= b.x + b.w && b.x <= a.x + a.w && a.y <= b.y + b.h && b.y <= a.y + a.h;
 }
 
-/** Elements whose bounds touch the marquee rectangle. */
+/** Separating-axis test between a turned box and an upright rectangle. */
+function rotatedBoxTouches(box: Rect & { rotation: number }, r: Rect): boolean {
+  const c = rectCenter(box);
+  const corners = (
+    [
+      [box.x, box.y],
+      [box.x + box.w, box.y],
+      [box.x + box.w, box.y + box.h],
+      [box.x, box.y + box.h],
+    ] as Point[]
+  ).map((p) => rotatePoint(p, c, box.rotation));
+  const other: Point[] = [
+    [r.x, r.y],
+    [r.x + r.w, r.y],
+    [r.x + r.w, r.y + r.h],
+    [r.x, r.y + r.h],
+  ];
+  const a = (box.rotation * Math.PI) / 180;
+  const axes: Point[] = [
+    [1, 0],
+    [0, 1],
+    [Math.cos(a), Math.sin(a)],
+    [-Math.sin(a), Math.cos(a)],
+  ];
+  for (const [ax, ay] of axes) {
+    const pa = corners.map((p) => p[0] * ax + p[1] * ay);
+    const pb = other.map((p) => p[0] * ax + p[1] * ay);
+    if (Math.max(...pa) < Math.min(...pb) || Math.max(...pb) < Math.min(...pa)) return false;
+  }
+  return true;
+}
+
+/** Elements whose outline touches the marquee rectangle; a turned box counts by its turned shape. */
 export function elementsInRect(canvas: Canvas, r: Rect): string[] {
   return canvas.order.filter((id) => {
     const el = canvas.elements[id];
-    return el ? intersects(elementBounds(canvas, el), r) : false;
+    if (!el) return false;
+    const box = boxOf(el);
+    if (box && box.rotation) return rotatedBoxTouches(box, r);
+    return intersects(elementBounds(canvas, el), r);
   });
 }

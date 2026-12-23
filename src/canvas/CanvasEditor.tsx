@@ -16,6 +16,7 @@ import { createPortal } from "react-dom";
 import { useSession } from "../app/session";
 import { addAsset, assetUrl, getCanvas, putCanvas } from "../format/api";
 import type { Canvas, ConnectorEnd } from "../format/types";
+import { parseClipboard, serializeClipboard, type ClipboardPayload } from "./clipboard";
 import {
   boxOf,
   canvasBounds,
@@ -25,10 +26,13 @@ import {
   dragSegment,
   elementBounds,
   elementsInRect,
-  handlePoints,
   hitTest,
   normalizeRect,
   resizeRect,
+  resizeRotated,
+  rotatedHandlePoints,
+  rotationFromPointer,
+  rotationHandle,
   segmentMidpoints,
   unionRects,
   type Anchor,
@@ -40,6 +44,7 @@ import {
   DiamondIcon,
   EllipseIcon,
   FitIcon,
+  GridSnapIcon,
   ImageIcon,
   LibraryIcon,
   LineIcon,
@@ -55,6 +60,7 @@ import { collectImageUris, fitImageSize, IMAGE_TYPES, isImageType, naturalSize }
 import {
   addElement,
   bringToFront,
+  copyElements,
   createConnector,
   createHistory,
   createImage,
@@ -62,18 +68,25 @@ import {
   createText,
   deleteElements,
   discardLast,
+  duplicateElements,
+  expandGroups,
+  groupElements,
   moveElements,
   newCanvas,
   newElementId,
+  pasteElements,
   pushHistory,
   redo,
   resetWaypoints,
+  selectOnClick,
   sendToBack,
   setBox,
   setConnectorEnd,
+  setRotation,
   setRouting,
   setWaypoints,
   undo,
+  ungroupElements,
   updateArrows,
   updateStyle,
   updateText,
@@ -84,6 +97,7 @@ import { renderCanvasSvg } from "./render";
 import { canvasNodes, FONT_FAMILY } from "./scene";
 import { ShapeLibrary } from "./ShapeLibrary";
 import { getShape } from "./shapes";
+import { GRID_SIZE, snapMove, snapPoint, snapResize, type Guide, type SnapOptions } from "./snap";
 import { SvgTree } from "./SvgTree";
 import "./canvas.css";
 
@@ -96,11 +110,12 @@ interface View {
 }
 
 type Drag =
-  | { kind: "move"; start: Point; base: Canvas; ids: string[]; moved: boolean }
-  | { kind: "resize"; start: Point; base: Canvas; id: string; handle: Handle; rect0: Rect }
+  | { kind: "move"; start: Point; base: Canvas; ids: string[]; moved: boolean; rect0: Rect | null; others: Rect[] }
+  | { kind: "resize"; start: Point; base: Canvas; id: string; handle: Handle; box0: Rect & { rotation: number }; others: Rect[] }
+  | { kind: "rotate"; base: Canvas; id: string; center: Point }
   | { kind: "endpoint"; base: Canvas; id: string; which: "from" | "to" }
   | { kind: "segment"; start: Point; base: Canvas; id: string; index: number; points: Point[]; horizontal: boolean }
-  | { kind: "create"; start: Point; base: Canvas; tool: Tool; id: string; startEnd: ConnectorEnd | null }
+  | { kind: "create"; start: Point; base: Canvas; tool: Tool; id: string; startEnd: ConnectorEnd | null; others: Rect[] }
   | { kind: "marquee"; start: Point; additive: boolean; baseSelection: string[] }
   | { kind: "pan"; startClient: Point; view0: View };
 
@@ -117,16 +132,6 @@ const DRAG_THRESHOLD = 3;
 const TEXT_SIZE = { w: 200, h: 32 };
 /** How close, in screen pixels, the cursor must be to a side midpoint to snap to it. */
 const SNAP_RADIUS = 12;
-const RESIZE_CURSORS: Record<Handle, string> = {
-  nw: "nwse-resize",
-  se: "nwse-resize",
-  ne: "nesw-resize",
-  sw: "nesw-resize",
-  n: "ns-resize",
-  s: "ns-resize",
-  e: "ew-resize",
-  w: "ew-resize",
-};
 const TOOLS: { tool: Tool; label: string; key: string; icon: ReactElement }[] = [
   { tool: "select", label: "Select", key: "V", icon: <SelectIcon /> },
   { tool: "basic.rect", label: "Rectangle", key: "R", icon: <RectIcon /> },
@@ -136,6 +141,23 @@ const TOOLS: { tool: Tool; label: string; key: string; icon: ReactElement }[] = 
   { tool: "line", label: "Line", key: "L", icon: <LineIcon /> },
 ];
 const TOOL_KEYS: Record<string, Tool> = { v: "select", r: "basic.rect", o: "basic.ellipse", d: "basic.diamond", t: "text", l: "line" };
+
+/** Space between a selection box and its rotation handle, in screen pixels. */
+const ROTATE_DISTANCE = 26;
+/** How far, in canvas units, a pasted copy lands from what it was copied from. */
+const PASTE_OFFSET = 16;
+/** Alignment guides catch an edge this many screen pixels away. */
+const GUIDE_REACH = 6;
+const HANDLE_ORDER: Handle[] = ["e", "se", "s", "sw", "w", "nw", "n", "ne"];
+const AXIS_CURSORS = ["ew-resize", "nwse-resize", "ns-resize", "nesw-resize"];
+/** Grid snapping is remembered while the app stays open. */
+let sessionGridSnap = true;
+
+/** The resize cursor for a handle once the element is turned. */
+function handleCursor(handle: Handle, rotation: number): string {
+  const steps = Math.round((HANDLE_ORDER.indexOf(handle) * 45 + rotation) / 45);
+  return AXIS_CURSORS[((steps % 4) + 4) % 4];
+}
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
@@ -173,6 +195,10 @@ export function CanvasEditor({ diagramId, onClose }: CanvasEditorProps) {
   const [libraryOpen, setLibraryOpen] = useState(true);
   const [spaceDown, setSpaceDown] = useState(false);
   const spaceRef = useRef(false);
+  const [guides, setGuides] = useState<Guide[]>([]);
+  const [gridSnap, setGridSnapState] = useState(sessionGridSnap);
+  const gridSnapRef = useRef(gridSnap);
+  const clipRef = useRef<{ payload: ClipboardPayload; text: string; pastes: number; systemFailed: boolean } | null>(null);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -182,6 +208,12 @@ export function CanvasEditor({ diagramId, onClose }: CanvasEditorProps) {
   const setView = useCallback((v: View) => {
     viewRef.current = v;
     setViewState(v);
+  }, []);
+  const toggleGridSnap = useCallback(() => {
+    const next = !gridSnapRef.current;
+    gridSnapRef.current = next;
+    sessionGridSnap = next;
+    setGridSnapState(next);
   }, []);
   const setEditing = useCallback((e: Editing | null) => {
     editingRef.current = e;
@@ -398,17 +430,94 @@ export function CanvasEditor({ diagramId, onClose }: CanvasEditorProps) {
     [sessionId, apply, stage.w, stage.h],
   );
 
+  // ── Clipboard ──────────────────────────────────────────────────────────
+  const selectNew = (ids: string[]) => {
+    setSelection(ids);
+    setTool("select");
+  };
+
+  /** Puts the selection on the internal clipboard and, when it is allowed, on the system one as JSON. */
+  const copySelection = (cut: boolean) => {
+    const h = histRef.current;
+    if (!h || selection.length === 0) return;
+    const payload = copyElements(h.present, selection);
+    if (payload.order.length === 0) return;
+    const text = serializeClipboard(payload);
+    // After a cut the originals are gone, so the first paste goes back where they were.
+    const entry = { payload, text, pastes: cut ? -1 : 0, systemFailed: false };
+    clipRef.current = entry;
+    navigator.clipboard?.writeText(text).catch(() => {
+      entry.systemFailed = true;
+    });
+    if (cut) {
+      apply((c) => deleteElements(c, payload.order));
+      setSelection([]);
+    }
+  };
+
+  const pasteFrom = (text: string) => {
+    let clip = clipRef.current;
+    const parsed = parseClipboard(text);
+    if (parsed && (!clip || (!clip.systemFailed && clip.text !== text))) {
+      clip = clipRef.current = { payload: parsed, text, pastes: 0, systemFailed: false };
+    }
+    const h = histRef.current;
+    if (!clip || !h) return false;
+    clip.pastes += 1;
+    const { canvas: next, ids } = pasteElements(h.present, clip.payload, PASTE_OFFSET * clip.pastes);
+    commit(next);
+    selectNew(ids);
+    return ids.length > 0;
+  };
+
+  const duplicateSelection = () => {
+    const h = histRef.current;
+    if (!h || selection.length === 0) return;
+    const { canvas: next, ids } = duplicateElements(h.present, selection, PASTE_OFFSET);
+    commit(next);
+    selectNew(ids);
+  };
+
+  const groupSelection = () => {
+    const h = histRef.current;
+    if (!h) return;
+    const next = groupElements(h.present, selection);
+    commit(next);
+    setSelection(expandGroups(next, selection));
+  };
+
+  const ungroupSelection = () => {
+    const h = histRef.current;
+    if (h) commit(ungroupElements(h.present, selection));
+  };
+
   const onPaste = (e: ClipboardEvent) => {
     const target = e.target as HTMLElement;
     if (target.tagName === "TEXTAREA" || target.tagName === "INPUT") return;
     const file = [...(e.clipboardData?.files ?? [])].find((f) => isImageType(f.type));
-    if (!file) return;
-    e.preventDefault();
-    void insertImage(file);
+    if (file) {
+      e.preventDefault();
+      void insertImage(file);
+      return;
+    }
+    if (pasteFrom(e.clipboardData?.getData("text/plain") ?? "")) e.preventDefault();
   };
 
   // ── Pointer ────────────────────────────────────────────────────────────
   const capture = (e: PointerEvent) => svgRef.current?.setPointerCapture(e.pointerId);
+
+  const snapOptions = (e: { altKey: boolean }): SnapOptions => ({
+    grid: gridSnapRef.current ? GRID_SIZE : null,
+    threshold: GUIDE_REACH / viewRef.current.zoom,
+    disabled: e.altKey,
+  });
+
+  /** Bounds of everything a moving or drawn element can line up with: boxes and shapes, not connectors. */
+  const snapTargets = (c: Canvas, skip: string[] = []): Rect[] =>
+    c.order.flatMap((id) => {
+      const el = c.elements[id];
+      return el && el.type !== "connector" && !skip.includes(id) ? [elementBounds(c, el)] : [];
+    });
 
   const onPointerDown = (e: PointerEvent<SVGSVGElement>) => {
     rootRef.current?.focus({ preventScroll: true });
@@ -426,20 +535,23 @@ export function CanvasEditor({ diagramId, onClose }: CanvasEditorProps) {
 
     if (tool !== "select") {
       const startEnd = tool === "line" ? targetAt(present, p) : null;
-      dragRef.current = { kind: "create", start: p, base: present, tool, id: newElementId(), startEnd };
+      const others = snapTargets(present);
+      const start = startEnd ? p : snapPoint(p, others, snapOptions(e)).point;
+      dragRef.current = { kind: "create", start, base: present, tool, id: newElementId(), startEnd, others };
       return;
     }
 
     const hit = hitTest(present, p, 4 / viewRef.current.zoom);
     if (hit) {
+      const ids = selectOnClick(present, selection, hit, { shift: e.shiftKey, ctrl: e.ctrlKey || e.metaKey });
+      setSelection(ids);
       if (e.shiftKey) {
-        setSelection((s) => (s.includes(hit) ? s.filter((x) => x !== hit) : [...s, hit]));
         dragRef.current = null;
         return;
       }
-      const ids = selection.includes(hit) ? selection : [hit];
-      setSelection(ids);
-      dragRef.current = { kind: "move", start: p, base: present, ids, moved: false };
+      const boxes = ids.filter((id) => present.elements[id]?.type !== "connector");
+      const rect0 = unionRects(boxes.map((id) => elementBounds(present, present.elements[id])));
+      dragRef.current = { kind: "move", start: p, base: present, ids, moved: false, rect0, others: snapTargets(present, ids) };
     } else {
       const additive = e.shiftKey;
       if (!additive) setSelection([]);
@@ -459,8 +571,18 @@ export function CanvasEditor({ diagramId, onClose }: CanvasEditorProps) {
       base: present,
       id,
       handle,
-      rect0: { x: el.x, y: el.y, w: el.w, h: el.h },
+      box0: { x: el.x, y: el.y, w: el.w, h: el.h, rotation: el.rotation ?? 0 },
+      others: snapTargets(present, [id]),
     };
+  };
+
+  const startRotate = (e: PointerEvent, id: string) => {
+    e.stopPropagation();
+    if (!present) return;
+    const el = present.elements[id];
+    if (!el || el.type === "connector") return;
+    capture(e);
+    dragRef.current = { kind: "rotate", base: present, id, center: [el.x + el.w / 2, el.y + el.h / 2] };
   };
 
   const startSegment = (e: PointerEvent, index: number, id: string) => {
@@ -519,11 +641,25 @@ export function CanvasEditor({ diagramId, onClose }: CanvasEditorProps) {
         const dy = p[1] - d.start[1];
         if (!d.moved && Math.hypot(dx, dy) * zoom < DRAG_THRESHOLD) return;
         d.moved = true;
-        showDraft(moveElements(d.base, d.ids, dx, dy));
+        const snapped = d.rect0 ? snapMove(d.rect0, dx, dy, d.others, snapOptions(e)) : { dx, dy, guides: [] };
+        setGuides(snapped.guides);
+        showDraft(moveElements(d.base, d.ids, snapped.dx, snapped.dy));
         break;
       }
-      case "resize":
-        showDraft(setBox(d.base, d.id, resizeRect(d.rect0, d.handle, p[0] - d.start[0], p[1] - d.start[1], MIN_SIZE)));
+      case "resize": {
+        const dx = p[0] - d.start[0];
+        const dy = p[1] - d.start[1];
+        if (d.box0.rotation) {
+          showDraft(setBox(d.base, d.id, resizeRotated(d.box0, d.handle, dx, dy, MIN_SIZE)));
+          break;
+        }
+        const snapped = snapResize(d.box0, d.handle, dx, dy, d.others, snapOptions(e));
+        setGuides(snapped.guides);
+        showDraft(setBox(d.base, d.id, resizeRect(d.box0, d.handle, snapped.dx, snapped.dy, MIN_SIZE)));
+        break;
+      }
+      case "rotate":
+        showDraft(setRotation(d.base, [d.id], rotationFromPointer(d.center, p, e.shiftKey)));
         break;
       case "endpoint": {
         // Over a shape the end attaches; anywhere else it is free (dragging away detaches it).
@@ -540,29 +676,32 @@ export function CanvasEditor({ diagramId, onClose }: CanvasEditorProps) {
       }
       case "create": {
         if (Math.hypot(p[0] - d.start[0], p[1] - d.start[1]) * zoom < DRAG_THRESHOLD) return;
-        showDraft(buildCreated(d, p));
+        const snapped = snapPoint(p, d.others, snapOptions(e));
+        setGuides(snapped.guides);
+        showDraft(buildCreated(d, p, snapped.point));
         break;
       }
       case "marquee": {
         const r = normalizeRect(d.start, p);
         setMarquee(r);
-        const inside = elementsInRect(canvas!, r);
+        const inside = expandGroups(canvas!, elementsInRect(canvas!, r));
         setSelection(d.additive ? [...new Set([...d.baseSelection, ...inside])] : inside);
         break;
       }
     }
   };
 
-  function buildCreated(d: Extract<Drag, { kind: "create" }>, p: Point): Canvas {
+  /** `p` is where the pointer is; `q` is where an unattached end or a corner lands once snapped. */
+  function buildCreated(d: Extract<Drag, { kind: "create" }>, p: Point, q: Point): Canvas {
     if (d.tool === "line") {
       // Both ends may snap to shapes; a line between two shapes is an elbow connector.
       const skip = d.startEnd && "elementId" in d.startEnd ? [d.startEnd.elementId] : [];
       const target = targetAt(d.base, p, skip);
       showHover(target);
-      const made = createConnector(d.startEnd ?? d.start, target ?? p, d.startEnd && target ? "orthogonal" : "straight");
+      const made = createConnector(d.startEnd ?? d.start, target ?? q, d.startEnd && target ? "orthogonal" : "straight");
       return addElement(d.base, d.id, made.element);
     }
-    const rect = normalizeRect(d.start, p);
+    const rect = normalizeRect(d.start, q);
     const made = d.tool === "text" ? createText(rect) : createShape(d.tool, rect);
     return addElement(d.base, d.id, made.element);
   }
@@ -592,11 +731,13 @@ export function CanvasEditor({ diagramId, onClose }: CanvasEditorProps) {
     const d = dragRef.current;
     dragRef.current = null;
     setHover(null);
+    setGuides([]);
     if (svgRef.current?.hasPointerCapture(e.pointerId)) svgRef.current.releasePointerCapture(e.pointerId);
     if (!d) return;
     switch (d.kind) {
       case "move":
       case "resize":
+      case "rotate":
       case "segment":
       case "endpoint": {
         const next = draftRef.current;
@@ -635,6 +776,7 @@ export function CanvasEditor({ diagramId, onClose }: CanvasEditorProps) {
   const onPointerCancel = () => {
     dragRef.current = null;
     setHover(null);
+    setGuides([]);
     showDraft(null);
     setMarquee(null);
   };
@@ -642,7 +784,11 @@ export function CanvasEditor({ diagramId, onClose }: CanvasEditorProps) {
   const onDoubleClick = (e: MouseEvent<SVGSVGElement>) => {
     if (!present) return;
     const id = hitTest(present, toWorld(e.clientX, e.clientY), 4 / viewRef.current.zoom);
-    if (id) beginEdit(id);
+    // Inside a group the double-click reaches one member: edit its text, or just select it.
+    if (id) {
+      beginEdit(id);
+      setSelection([id]);
+    }
   };
 
   // ── Keyboard ───────────────────────────────────────────────────────────
@@ -667,6 +813,22 @@ export function CanvasEditor({ diagramId, onClose }: CanvasEditorProps) {
     if (mod && key.toLowerCase() === "a" && present) {
       e.preventDefault();
       setSelection(present.order.slice());
+      return;
+    }
+    if (mod && key.toLowerCase() === "g") {
+      e.preventDefault();
+      if (e.shiftKey) ungroupSelection();
+      else groupSelection();
+      return;
+    }
+    if (mod && !e.shiftKey && !e.altKey && (key.toLowerCase() === "c" || key.toLowerCase() === "x")) {
+      e.preventDefault();
+      copySelection(key.toLowerCase() === "x");
+      return;
+    }
+    if (mod && !e.shiftKey && !e.altKey && key.toLowerCase() === "d") {
+      e.preventDefault();
+      duplicateSelection();
       return;
     }
     if (mod || e.altKey) return;
@@ -718,6 +880,16 @@ export function CanvasEditor({ diagramId, onClose }: CanvasEditorProps) {
     arrows: (patch) => apply((c) => updateArrows(c, selection, patch)),
     routing: (routing) => apply((c) => setRouting(c, selection, routing)),
     resetRoute: () => apply((c) => resetWaypoints(c, selection)),
+    rotate: (degrees, key) => apply((c) => setRotation(c, selection, degrees), `rotate:${selection.join()}:${key}`),
+    // These buttons turn off once they have done their job, which would drop the keyboard focus.
+    group: () => {
+      rootRef.current?.focus({ preventScroll: true });
+      groupSelection();
+    },
+    ungroup: () => {
+      rootRef.current?.focus({ preventScroll: true });
+      ungroupSelection();
+    },
     front: () => apply((c) => bringToFront(c, selection)),
     back: () => apply((c) => sendToBack(c, selection)),
     remove: () => {
@@ -773,6 +945,9 @@ export function CanvasEditor({ diagramId, onClose }: CanvasEditorProps) {
   const selectionRect = canvas
     ? unionRects(selectedElements.map((el) => elementBounds(canvas, el)))
     : null;
+
+  const singleBox = single && single.type !== "connector" ? boxOf(single) : null;
+  const rotateAt: Point = singleBox ? rotationHandle(singleBox, ROTATE_DISTANCE / z) : [0, 0];
 
   const hoverEl = hover && canvas ? canvas.elements[hover.elementId] : undefined;
   const hoverBox = hoverEl ? boxOf(hoverEl) : null;
@@ -836,6 +1011,18 @@ export function CanvasEditor({ diagramId, onClose }: CanvasEditorProps) {
           </button>
           <button type="button" className="cv-icon" aria-label="Fit to content" title="Fit to content" onClick={() => present && fitTo(present)}>
             <FitIcon />
+          </button>
+        </div>
+        <div className="cv-bar__group" role="group" aria-label="Snapping">
+          <button
+            type="button"
+            className="cv-icon"
+            aria-label="Snap to grid"
+            aria-pressed={gridSnap}
+            title={gridSnap ? "Snap to grid: on (hold Alt to move freely)" : "Snap to grid: off"}
+            onClick={toggleGridSnap}
+          >
+            <GridSnapIcon />
           </button>
         </div>
         <span className="cv-bar__spacer" />
@@ -917,7 +1104,7 @@ export function CanvasEditor({ diagramId, onClose }: CanvasEditorProps) {
               onDoubleClick={onDoubleClick}
             >
               <defs>
-                <pattern id="cv-grid" width={24 * z} height={24 * z} x={view.x} y={view.y} patternUnits="userSpaceOnUse">
+                <pattern id="cv-grid" width={24 * z} height={24 * z} x={view.x - 12 * z} y={view.y - 12 * z} patternUnits="userSpaceOnUse">
                   <circle cx={12 * z} cy={12 * z} r={1} style={{ fill: "var(--line-strong)" }} />
                 </pattern>
               </defs>
@@ -936,31 +1123,93 @@ export function CanvasEditor({ diagramId, onClose }: CanvasEditorProps) {
                       />
                     ) : null,
                   )}
+                  {selection.length > 1 && !editing &&
+                    selectedElements.map((el, i) => {
+                      const b = el.type === "connector" ? null : boxOf(el);
+                      return b ? (
+                        <rect
+                          key={`m-${selection[i]}`}
+                          className="cv-selection cv-selection--member"
+                          x={b.x}
+                          y={b.y}
+                          width={b.w}
+                          height={b.h}
+                          strokeWidth={1 / z}
+                          transform={b.rotation ? `rotate(${b.rotation} ${b.x + b.w / 2} ${b.y + b.h / 2})` : undefined}
+                        />
+                      ) : null;
+                    })}
                   {selectionRect && selection.length > 0 && single?.type !== "connector" && !editing && (
-                    <rect
-                      className="cv-selection"
-                      x={selectionRect.x}
-                      y={selectionRect.y}
-                      width={selectionRect.w}
-                      height={selectionRect.h}
-                      strokeWidth={1.5 / z}
-                    />
-                  )}
-                  {single && single.type !== "connector" && !single.rotation && !editing && tool === "select" &&
-                    (Object.entries(handlePoints(single)) as [Handle, Point][]).map(([h, pt]) => (
+                    singleBox ? (
                       <rect
-                        key={h}
-                        className="cv-handle"
-                        data-handle={h}
-                        x={pt[0] - 4 / z}
-                        y={pt[1] - 4 / z}
-                        width={8 / z}
-                        height={8 / z}
+                        className="cv-selection"
+                        x={singleBox.x}
+                        y={singleBox.y}
+                        width={singleBox.w}
+                        height={singleBox.h}
                         strokeWidth={1.5 / z}
-                        style={{ cursor: RESIZE_CURSORS[h] }}
-                        onPointerDown={(e) => startResize(e, h, selection[0])}
+                        transform={singleBox.rotation ? `rotate(${singleBox.rotation} ${singleBox.x + singleBox.w / 2} ${singleBox.y + singleBox.h / 2})` : undefined}
                       />
-                    ))}
+                    ) : (
+                      <rect
+                        className="cv-selection"
+                        x={selectionRect.x}
+                        y={selectionRect.y}
+                        width={selectionRect.w}
+                        height={selectionRect.h}
+                        strokeWidth={1.5 / z}
+                      />
+                    )
+                  )}
+                  {singleBox && !editing && tool === "select" && (
+                    <>
+                      {(Object.entries(rotatedHandlePoints(singleBox)) as [Handle, Point][]).map(([h, pt]) => (
+                        <rect
+                          key={h}
+                          className="cv-handle"
+                          data-handle={h}
+                          x={pt[0] - 4 / z}
+                          y={pt[1] - 4 / z}
+                          width={8 / z}
+                          height={8 / z}
+                          strokeWidth={1.5 / z}
+                          style={{ cursor: handleCursor(h, singleBox.rotation) }}
+                          onPointerDown={(e) => startResize(e, h, selection[0])}
+                        />
+                      ))}
+                      <line
+                        className="cv-rotate__stem"
+                        x1={rotatedHandlePoints(singleBox).n[0]}
+                        y1={rotatedHandlePoints(singleBox).n[1]}
+                        x2={rotateAt[0]}
+                        y2={rotateAt[1]}
+                        strokeWidth={1.25 / z}
+                      />
+                      <circle
+                        className="cv-handle cv-handle--rotate"
+                        data-handle="rotate"
+                        cx={rotateAt[0]}
+                        cy={rotateAt[1]}
+                        r={5.5 / z}
+                        strokeWidth={1.5 / z}
+                        style={{ cursor: "grab" }}
+                        onPointerDown={(e) => startRotate(e, selection[0])}
+                      />
+                    </>
+                  )}
+                  {guides.map((g, i) => (
+                    <line
+                      key={`guide-${i}`}
+                      className="cv-guide"
+                      data-guide={g.axis}
+                      x1={g.axis === "x" ? g.pos : g.from - 8 / z}
+                      x2={g.axis === "x" ? g.pos : g.to + 8 / z}
+                      y1={g.axis === "x" ? g.from - 8 / z : g.pos}
+                      y2={g.axis === "x" ? g.to + 8 / z : g.pos}
+                      strokeWidth={1 / z}
+                      strokeDasharray={`${4 / z} ${3 / z}`}
+                    />
+                  ))}
                   {hoverBox && hoverAnchors && (
                     <g className="cv-connect" data-testid="cv-connect">
                       <rect
@@ -1082,7 +1331,7 @@ export function CanvasEditor({ diagramId, onClose }: CanvasEditorProps) {
 }
 
 function editStyle(
-  el: { x: number; y: number; w: number; h: number; text?: { fontSize: number; align: string }; type: string },
+  el: { x: number; y: number; w: number; h: number; rotation?: number; text?: { fontSize: number; align: string }; type: string },
   value: string,
   view: View,
 ): CSSProperties {
@@ -1102,5 +1351,6 @@ function editStyle(
     textAlign: (el.text?.align ?? "center") as CSSProperties["textAlign"],
     padding: `${padTop}px ${pad}px 0`,
     fontFamily: FONT_FAMILY,
+    ...(el.rotation ? { transform: `rotate(${el.rotation}deg)`, transformOrigin: "center" } : {}),
   };
 }

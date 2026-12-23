@@ -562,3 +562,27 @@
   padding: 0 12px;
   font-size: 13px;
 }
+
+/* ── Rotation, groups and guides ─────────────────────────────────────── */
+
+.cv-selection--member {
+  stroke-dasharray: 3 3;
+  opacity: 0.7;
+}
+
+.cv-rotate__stem {
+  stroke: var(--ai);
+}
+
+.cv-handle--rotate {
+  fill: var(--ai-soft);
+}
+
+.cv-handle--rotate:active {
+  cursor: grabbing;
+}
+
+.cv-guide {
+  stroke: var(--ai);
+  pointer-events: none;
+}

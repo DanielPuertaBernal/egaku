@@ -107,3 +107,9 @@ export const LibraryIcon = () => (
     <path d="M6 11l3 6H3zM11.5 11.5h5v5h-5z" />
   </Icon>
 );
+export const GridSnapIcon = () => (
+  <Icon>
+    <path d="M3 3v14M10 3v14M17 3v14M3 3h14M3 10h14M3 17h14" strokeDasharray="1.5 2.5" />
+    <circle cx="10" cy="10" r="2" />
+  </Icon>
+);

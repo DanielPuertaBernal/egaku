@@ -3,15 +3,20 @@ import type {
   Canvas,
   CanvasElement,
   ConnectorElement,
+  ImageElement,
   ShapeElement,
   TextElement,
 } from "../format/types";
+import { expandGroups } from "./model";
 import { AlignCenterIcon, AlignLeftIcon, AlignRightIcon } from "./icons";
 
 export interface PanelActions {
   style(patch: { fill?: string; stroke?: string; strokeWidth?: number }, coalesce: string): void;
   text(patch: { fontSize?: number; align?: "left" | "center" | "right" }, coalesce: string): void;
   arrows(patch: { startArrow?: ArrowHead; endArrow?: ArrowHead }): void;
+  rotate(degrees: number, coalesce: string): void;
+  group(): void;
+  ungroup(): void;
   routing(routing: "straight" | "orthogonal"): void;
   resetRoute(): void;
   front(): void;
@@ -52,6 +57,13 @@ export function PropertiesPanel({
   const texty = elements.filter((e): e is ShapeElement | TextElement => e.type === "shape" || e.type === "text");
   const stroked = [...shapes, ...connectors];
 
+  const firstBox = elements.find((e): e is ShapeElement | TextElement | ImageElement => e.type !== "connector");
+  const grouped = elements.some((e) => e.groupId !== undefined);
+  const members = expandGroups(canvas, selection);
+  const first = canvas.elements[members[0]]?.groupId;
+  // Nothing to do for a selection that already is exactly one group.
+  const groupable = members.length >= 2 && !(first !== undefined && members.every((id) => canvas.elements[id].groupId === first));
+
   const firstShape = shapes[0];
   const firstStroked = stroked[0];
   const firstText = texty[0]?.text;
@@ -66,6 +78,24 @@ export function PropertiesPanel({
       <h2 className="cv-panel__title">{describe(elements)}</h2>
       {elements.length === 0 && (
         <p className="cv-panel__hint">Select an element to change its style, or pick a tool and drag on the canvas.</p>
+      )}
+
+      {firstBox && (
+        <div className="cv-field">
+          <label htmlFor="cv-rotation">Rotation (degrees)</label>
+          <input
+            id="cv-rotation"
+            type="number"
+            min={0}
+            max={359}
+            step={1}
+            value={Math.round((firstBox.rotation ?? 0) * 100) / 100}
+            onChange={(e) => {
+              const v = Number(e.target.value);
+              if (e.target.value !== "" && Number.isFinite(v)) actions.rotate(v, "rot");
+            }}
+          />
+        </div>
       )}
 
       {shapes.length > 0 && (
@@ -214,6 +244,20 @@ export function PropertiesPanel({
           <div>
             <label htmlFor="cv-end">End arrowhead</label>
             <ArrowSelect id="cv-end" value={firstLine.endArrow} onChange={(v) => actions.arrows({ endArrow: v })} />
+          </div>
+        </div>
+      )}
+
+      {elements.length > 0 && (
+        <div className="cv-field">
+          <span>Group</span>
+          <div className="cv-field__row cv-field__row--even">
+            <button type="button" className="cv-btn" disabled={!groupable} title="Group (Ctrl+G)" onClick={actions.group}>
+              Group
+            </button>
+            <button type="button" className="cv-btn" disabled={!grouped} title="Ungroup (Ctrl+Shift+G)" onClick={actions.ungroup}>
+              Ungroup
+            </button>
           </div>
         </div>
       )}
