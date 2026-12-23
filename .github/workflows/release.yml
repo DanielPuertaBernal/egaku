@@ -64,4 +64,6 @@ jobs:
           releaseDraft: false
           prerelease: false
           includeUpdaterJson: true
+          # Windows installs from the NSIS .exe (the README recommends it), so updates use it too.
+          updaterJsonPreferNsis: true
           args: --bundles ${{ matrix.bundles }}
