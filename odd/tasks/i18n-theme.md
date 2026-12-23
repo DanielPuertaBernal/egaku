@@ -13,7 +13,7 @@ Branch: `feat/i18n-theme` · Delivery: ask-on-risk · Test runners: `pnpm test`,
 
 ## Tasks
 
-- [ ] T1 (S2, S3 errors, S4 tokens) i18n core, theme store, dark tokens, settings menu, coded Rust errors · inline · pending
+- [x] T1 (S2, S3 errors, S4 tokens) i18n core, theme store, dark tokens, settings menu, coded Rust errors · inline · eebc6f1 (RED: missing modules, IPC error code; GREEN: 25 shell/i18n tests, all cargo tests)
 - [ ] T2 (S3, S4) App shell, editor, image block · delegated (parallel unit) · pending
 - [ ] T3 (S3, S4) Diagram editor and block · delegated (parallel unit) · pending
 - [ ] T4 (S3, S4, S5) Chart block · delegated (parallel unit) · pending
