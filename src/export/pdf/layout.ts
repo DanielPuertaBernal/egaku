@@ -2,6 +2,7 @@
 // a `Measurer`, so the engine runs the same with the real fonts and with a fake in tests.
 import type { JSONContent } from "@tiptap/core";
 
+import { getI18n } from "../../i18n";
 import type { DrawOp, FontKey, Measurer, MediaSize, MediaSizes, PageGeometry, PdfPage } from "./types";
 
 export const A4: PageGeometry = { width: 595.28, height: 841.89, margin: 56 };
@@ -349,8 +350,8 @@ function media(
   env: Env,
 ): Block {
   if (!id || !size || !(size.width > 0) || !(size.height > 0)) {
-    const label = { image: "Image", diagram: "Diagram preview", chart: "Chart" }[kind];
-    const run: Run = { text: `[${label} not available]`, font: "serif-italic", size: BODY, color: MUTED };
+    const text = getI18n().t(`export.${kind}Unavailable`);
+    const run: Run = { text, font: "serif-italic", size: BODY, color: MUTED };
     const lines = wrapRuns([run], ctx.width, env, LINE_HEIGHT);
     return { items: textLines(lines, ctx), breakable: false, keepWithNext: false, mt: BODY * 1.25, mb: BODY * 1.25 };
   }

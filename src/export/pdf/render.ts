@@ -1,6 +1,7 @@
 // Draws laid-out pages into a jsPDF document: vector text, shapes, images and SVG.
 import type { jsPDF } from "jspdf";
 
+import { getI18n } from "../../i18n";
 import { FONT_FILES, type FontData } from "./fonts";
 import type { LoadedMedia } from "./media";
 import type { DrawOp, FontKey, Measurer, PageGeometry, PdfPage } from "./types";
@@ -57,10 +58,10 @@ async function drawSvg(pdf: jsPDF, source: string, op: Extract<DrawOp, { type: "
   }
 }
 
-function placeholder(pdf: jsPDF, op: { x: number; y: number }, label: string): void {
+function placeholder(pdf: jsPDF, op: { x: number; y: number }, text: string): void {
   useFont(pdf, "serif-italic", 11);
   pdf.setTextColor(MUTED);
-  pdf.text(`[${label} not available]`, op.x, op.y + 11);
+  pdf.text(text, op.x, op.y + 11);
 }
 
 async function drawOp(pdf: jsPDF, op: DrawOp, media: LoadedMedia): Promise<void> {
@@ -94,7 +95,7 @@ async function drawOp(pdf: jsPDF, op: DrawOp, media: LoadedMedia): Promise<void>
         if (!image) throw new Error("missing");
         pdf.addImage(image.data, image.format, op.x, op.y, op.w, op.h);
       } catch {
-        placeholder(pdf, op, "Image");
+        placeholder(pdf, op, getI18n().t("export.imageUnavailable"));
       }
       return;
     }
@@ -104,7 +105,7 @@ async function drawOp(pdf: jsPDF, op: DrawOp, media: LoadedMedia): Promise<void>
         if (!source) throw new Error("missing");
         await drawSvg(pdf, source, op);
       } catch {
-        placeholder(pdf, op, op.key.startsWith("chart:") ? "Chart" : "Diagram preview");
+        placeholder(pdf, op, getI18n().t(op.key.startsWith("chart:") ? "export.chartUnavailable" : "export.diagramUnavailable"));
       }
     }
   }

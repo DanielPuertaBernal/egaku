@@ -19,7 +19,7 @@ export interface ExportContext {
 
 /** Each export asks where to save. It resolves to the written path, or null if cancelled. */
 export async function exportMarkdown(ctx: ExportContext): Promise<string | null> {
-  const path = await askSavePath(ctx.title, "md", "Markdown");
+  const path = await askSavePath(ctx.title, "md", "filterMarkdown");
   if (!path) return null;
   const result = documentToMarkdown(ctx.document);
   await writeMarkdownExport({
@@ -34,7 +34,7 @@ export async function exportMarkdown(ctx: ExportContext): Promise<string | null>
 }
 
 export async function exportPng(ctx: ExportContext): Promise<string | null> {
-  const path = await askSavePath(ctx.title, "png", "PNG image");
+  const path = await askSavePath(ctx.title, "png", "filterPng");
   if (!path) return null;
   await writeFile(path, await canvasToPng(await captureSheet(ctx.sheet)));
   return path;
@@ -42,7 +42,7 @@ export async function exportPng(ctx: ExportContext): Promise<string | null> {
 
 /** A vector PDF laid out from the document itself, so it does not depend on the screen. */
 export async function exportPdf(ctx: ExportContext): Promise<string | null> {
-  const path = await askSavePath(ctx.title, "pdf", "PDF document");
+  const path = await askSavePath(ctx.title, "pdf", "filterPdf");
   if (!path) return null;
   await writeFile(path, await buildPdf({ sessionId: ctx.sessionId, title: ctx.title, document: ctx.document }));
   return path;

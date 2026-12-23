@@ -2,6 +2,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { save } from "@tauri-apps/plugin-dialog";
 
+import { getI18n } from "../i18n";
 import { defaultFileName, ensureExtension } from "./files";
 
 const PATH_HEADER = "x-egaku-path";
@@ -35,11 +36,12 @@ export function writeFile(path: string, bytes: Uint8Array): Promise<void> {
 export async function askSavePath(
   title: string,
   ext: string,
-  filterName: string,
+  filterName: "filterMarkdown" | "filterPdf" | "filterPng",
 ): Promise<string | null> {
+  const { t } = getI18n();
   const chosen = await save({
-    defaultPath: defaultFileName(title, ext),
-    filters: [{ name: filterName, extensions: [ext] }],
+    defaultPath: defaultFileName(title, ext, t("export.untitled")),
+    filters: [{ name: t(`export.${filterName}`), extensions: [ext] }],
   });
   return chosen ? ensureExtension(chosen, ext) : null;
 }

@@ -1,6 +1,7 @@
 // Renders the document sheet to a canvas, for the PNG export.
 import { toCanvas } from "html-to-image";
 
+import { getI18n } from "../i18n";
 import { safePixelRatio } from "./layout";
 
 const WANTED_PIXEL_RATIO = 2;
@@ -48,6 +49,8 @@ export async function captureSheet(sheet: HTMLElement): Promise<HTMLCanvasElemen
   host.style.cssText = "position:fixed;left:-100000px;top:0;pointer-events:none";
   const copy = sheet.cloneNode(true) as HTMLElement;
   copy.setAttribute("data-exporting", "");
+  // Exports are always light: the tokens inside the copy come from the light set.
+  copy.setAttribute("data-theme", "light");
   Object.assign(copy.style, {
     boxSizing: "border-box",
     width: `${EXPORT_WIDTH}px`,
@@ -55,6 +58,8 @@ export async function captureSheet(sheet: HTMLElement): Promise<HTMLCanvasElemen
     minHeight: "0",
     margin: "0",
     padding: EXPORT_PADDING,
+    colorScheme: "light",
+    color: "var(--ink)",
     boxShadow: "none",
     borderRadius: "0",
   });
@@ -79,7 +84,7 @@ export function canvasToPng(canvas: HTMLCanvasElement): Promise<Uint8Array> {
   return new Promise((resolve, reject) => {
     canvas.toBlob((blob) => {
       if (!blob) {
-        reject(new Error("The document is too large to render as an image"));
+        reject(new Error(getI18n().t("export.imageTooLarge")));
         return;
       }
       blob.arrayBuffer().then((buffer) => resolve(new Uint8Array(buffer)), reject);

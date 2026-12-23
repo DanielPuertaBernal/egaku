@@ -2,6 +2,7 @@
 import type { JSONContent } from "@tiptap/core";
 
 import type { ChartAttrs } from "../format/types";
+import { getI18n } from "../i18n";
 
 export interface MarkdownResult {
   markdown: string;
@@ -76,13 +77,13 @@ function block(node: JSONContent, found: Collector): string {
       const id = String(node.attrs?.id ?? "");
       if (!id) return "";
       found.diagrams.add(id);
-      return `![Diagram](assets/${id}.svg)`;
+      return `![${getI18n().t("export.diagramAlt")}](assets/${id}.svg)`;
     }
     case "chart": {
       const attrs = node.attrs as ChartAttrs | undefined;
       if (!attrs?.id) return "";
       found.charts.set(attrs.id, attrs);
-      return `![${escapeAlt(attrs.title || "Chart")}](assets/${attrs.id}.svg)`;
+      return `![${escapeAlt(attrs.title || getI18n().t("export.chartAlt"))}](assets/${attrs.id}.svg)`;
     }
     default:
       return unknown(node, found);
