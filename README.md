@@ -19,6 +19,19 @@
 
 Egaku (描く, "to draw" in Japanese) is a desktop app for people who explain things with more than words. A document is a stack of blocks: text, images, data charts and free-form diagrams drawn in Egaku's own canvas editor. Everything is stored locally in one file, with no account and no server.
 
+<table>
+<tr>
+<td width="33%" valign="top"><b>📝 Documents</b><br>Headings, lists, quotes, code and images in one clean page.</td>
+<td width="33%" valign="top"><b>🧩 Diagrams</b><br>A built-in canvas with 120+ shapes in seven libraries: basic, flowchart, UML, entity-relationship, infrastructure, network and cloud.</td>
+<td width="33%" valign="top"><b>📊 Charts</b><br>Bar, line, area, pie and scatter charts from data you paste from any spreadsheet.</td>
+</tr>
+<tr>
+<td valign="top"><b>📤 Export</b><br>Markdown with assets, vector PDF, or one long PNG.</td>
+<td valign="top"><b>🌗 Your way</b><br>Spanish or English, light or dark, following your system by default.</td>
+<td valign="top"><b>🔄 Always current</b><br>Signed automatic updates, checked at launch and every day.</td>
+</tr>
+</table>
+
 ## Download
 
 Go to the [latest release](https://github.com/DanielPuertaBernal/egaku/releases/latest) and pick the file for your system:
@@ -30,6 +43,21 @@ Go to the [latest release](https://github.com/DanielPuertaBernal/egaku/releases/
 | Linux | `*.AppImage` | Runs anywhere and updates itself from inside the app |
 | Linux | `*.deb` | Debian, Ubuntu and derivatives |
 | Linux | `*.rpm` | Fedora, openSUSE and derivatives |
+
+### Install
+
+**Windows 10 or 11.** Run `Egaku_x.y.z_x64-setup.exe` and follow the installer. It installs Microsoft Edge WebView2 if your system does not have it yet.
+
+**Linux (AppImage).** Make the file executable and run it:
+
+```sh
+chmod +x Egaku_*_amd64.AppImage
+./Egaku_*_amd64.AppImage
+```
+
+**Linux (Debian, Ubuntu).** `sudo apt install ./Egaku_*_amd64.deb`
+
+**Linux (Fedora, openSUSE).** `sudo dnf install ./Egaku-*.x86_64.rpm` or `sudo zypper install ./Egaku-*.x86_64.rpm`
 
 > **Windows shows a SmartScreen warning?** The installers are not code-signed yet, so Windows may say "Windows protected your PC". Select **More info**, then **Run anyway**.
 
@@ -101,6 +129,17 @@ A chart block is backed by an editable table. Paste cells straight from Excel, G
 Egaku checks for new versions when it starts and again every 24 hours while it is open. You can also check by hand from **Settings** → **Check for updates**. When an update is available, the app asks first, then downloads it, installs it and restarts. Updates are signed.
 
 On Linux only the AppImage can update itself. If you installed the `.deb` or `.rpm`, the app tells you a new version exists and you download the new package from the [releases page](https://github.com/DanielPuertaBernal/egaku/releases/latest).
+
+## Documentation
+
+- [User manual (Spanish)](docs/manual/README.md): every feature step by step, with screenshots.
+- [Technical documentation (Spanish)](docs/architecture/README.md): architecture, use cases, flows and export pipelines, with diagrams made in Egaku.
+- [File format](docs/file-format.md) and [shape libraries](docs/shapes.md).
+- [Updates and releases](docs/updates.md): how updates work and how a release is cut.
+
+## Feedback
+
+Found a bug or have an idea? [Open an issue](https://github.com/DanielPuertaBernal/egaku/issues/new). Please include your system, the Egaku version (shown in **Settings**) and the steps to reproduce.
 
 ## Known limitations
 
