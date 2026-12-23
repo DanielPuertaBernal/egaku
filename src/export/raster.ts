@@ -3,6 +3,7 @@ import { toCanvas } from "html-to-image";
 
 import { getI18n } from "../i18n";
 import { safePixelRatio } from "./layout";
+import { EXPORT_END_EVENT, EXPORT_START_EVENT } from "./events";
 
 const WANTED_PIXEL_RATIO = 2;
 const STYLE_ID = "egaku-export-style";
@@ -43,6 +44,16 @@ async function imagesLoaded(root: HTMLElement): Promise<void> {
  * width and padding are set inline), which also leaves the live editor untouched.
  */
 export async function captureSheet(sheet: HTMLElement): Promise<HTMLCanvasElement> {
+  // Long tables render only the rows in view; this makes every block render in full first.
+  window.dispatchEvent(new Event(EXPORT_START_EVENT));
+  try {
+    return await copyAndRender(sheet);
+  } finally {
+    window.dispatchEvent(new Event(EXPORT_END_EVENT));
+  }
+}
+
+async function copyAndRender(sheet: HTMLElement): Promise<HTMLCanvasElement> {
   const style = document.createElement("style");
   style.id = STYLE_ID;
   style.textContent = EXPORT_CSS;

@@ -10,7 +10,8 @@ import { SessionContext } from "../../app/session";
 import type { ChartAttrs, SheetAttrs } from "../../format/types";
 import { setLanguagePreference } from "../../i18n";
 import { ChartBlock } from "../chart";
-import { createLinkedChart, SheetChartLink } from "./link";
+import { applyStructureChange } from "./engine";
+import { createLinkedChart, SHEET_STRUCTURE_META, SheetChartLink } from "./link";
 
 // jsdom has no layout, which ECharts needs; the view only has to hand it the options.
 vi.mock("../chart/echarts-setup", () => ({
@@ -184,5 +185,52 @@ describe("linked chart view", () => {
     await deleteSheet();
     expect(host.textContent).toContain("Se eliminó la tabla de origen. El gráfico conserva sus últimos datos.");
     expect(button("Usar como datos propios")).toBeDefined();
+  });
+});
+
+describe("structure changes and duplicate tables", () => {
+  const setSheet = (attrs: SheetAttrs, meta?: unknown) =>
+    act(async () => {
+      const tr = editor.state.tr.setNodeMarkup(0, undefined, attrs);
+      if (meta) tr.setMeta(SHEET_STRUCTURE_META, meta);
+      editor.view.dispatch(tr);
+    });
+
+  it("moves a linked chart's range when rows are inserted above it", async () => {
+    await mount();
+    const change = { axis: "row" as const, index: 0, delta: 1 };
+    await setSheet(applyStructureChange(sheet, change), { sheetId: "sht_1", change });
+    expect(chart().source).toEqual({ sheetId: "sht_1", range: "A2:C4" });
+    expect(chart().table.columns).toEqual(["Month", "Sales", "Costs"]);
+    expect(chart().table.rows).toEqual([["Jan", 10, 4], ["Feb", 20, 5]]);
+  });
+
+  it("shrinks the range when a column inside it is deleted", async () => {
+    await mount();
+    const change = { axis: "column" as const, index: 2, delta: -1 };
+    await setSheet(applyStructureChange(sheet, change), { sheetId: "sht_1", change });
+    expect(chart().source?.range).toBe("A1:B3");
+    expect(chart().table.columns).toEqual(["Month", "Sales"]);
+  });
+
+  it("keeps the data and drops the link when the whole range is deleted", async () => {
+    await mount();
+    const before = chart().table;
+    const change = { axis: "row" as const, index: 0, delta: -3 };
+    await setSheet(applyStructureChange(sheet, change), { sheetId: "sht_1", change });
+    expect(chart().source ?? null).toBeNull();
+    expect(chart().table).toEqual(before);
+  });
+
+  it("gives a pasted copy of a table its own id and keeps the original linked", async () => {
+    await mount();
+    const original = editor.state.doc.child(0);
+    await act(async () => void editor.view.dispatch(editor.state.tr.insert(editor.state.doc.content.size, original.copy())));
+    const ids: string[] = [];
+    editor.state.doc.forEach((n) => void (n.type.name === "sheet" && ids.push(n.attrs.id)));
+    expect(ids[0]).toBe("sht_1");
+    expect(ids[1]).toMatch(/^sht_/);
+    expect(ids[1]).not.toBe("sht_1");
+    expect(chart().source?.sheetId).toBe("sht_1");
   });
 });

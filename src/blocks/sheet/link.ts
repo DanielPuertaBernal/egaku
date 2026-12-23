@@ -5,7 +5,7 @@ import { NodeSelection, Plugin, PluginKey } from "@tiptap/pm/state";
 import { ulid } from "ulid";
 
 import type { ChartAttrs, ChartTable, SheetAttrs } from "../../format/types";
-import { evaluateSheet, parseRange, rangeToChartTable } from "./engine";
+import { adjustReferences, evaluateSheet, parseRange, rangeToChartTable, type StructureChange } from "./engine";
 
 /** Table of a chart's source range, or null when that range has no data to chart. */
 export function computeLinkedTable(sheet: SheetAttrs, range: string): ChartTable | null {
@@ -69,6 +69,29 @@ const sameData = (a: SheetAttrs, b: SheetAttrs) =>
   a === b || (a.cells === b.cells && a.rows === b.rows && a.columns === b.columns && a.headerRow === b.headerRow);
 
 export const sheetChartLinkKey = new PluginKey("sheetChartLink");
+const sheetIdsKey = new PluginKey("sheetIds");
+
+/**
+ * Transaction meta for an insert or delete of rows or columns in table `sheetId`.
+ * Linked charts move or shrink their range with it, as formulas do.
+ */
+export const SHEET_STRUCTURE_META = "egakuSheetStructure";
+export interface SheetStructureMeta {
+  sheetId: string;
+  change: StructureChange;
+}
+
+/** `range` after the structure changes of its table, or null when they deleted all of it. */
+function adjustRange(range: string, sheetId: string, metas: SheetStructureMeta[]): string | null {
+  let current = range;
+  for (const meta of metas) {
+    if (meta.sheetId !== sheetId) continue;
+    const next = adjustReferences(`=${current}`, meta.change);
+    if (next.includes("#REF!")) return null;
+    current = next.slice(1);
+  }
+  return current;
+}
 
 /**
  * Keeps every linked chart's `table` in step with its source table. The update is appended to the
@@ -80,10 +103,40 @@ export const SheetChartLink = Extension.create({
 
   addProseMirrorPlugins() {
     return [
+      // A copied or duplicated table gets a fresh id; the table that was already there keeps its
+      // own, so charts linked to it stay linked to it.
+      new Plugin({
+        key: sheetIdsKey,
+        appendTransaction(transactions, oldState, newState) {
+          if (!transactions.some((tr) => tr.docChanged)) return null;
+          const seen = new Map<string, number[]>();
+          newState.doc.descendants((node, pos) => {
+            if (node.type.name === "sheet" && node.attrs.id) seen.set(String(node.attrs.id), [...(seen.get(String(node.attrs.id)) ?? []), pos]);
+            return node.isBlock && !node.isTextblock && !node.isAtom;
+          });
+          const tr = newState.tr;
+          for (const [id, positions] of seen) {
+            if (positions.length < 2) continue;
+            const old = findSheet(oldState.doc, id);
+            let keep = positions[0];
+            if (old) {
+              let mapped = old.pos;
+              for (const t of transactions) mapped = t.mapping.map(mapped, -1);
+              if (positions.includes(mapped)) keep = mapped;
+            }
+            for (const pos of positions) {
+              if (pos === keep) continue;
+              tr.setNodeMarkup(pos, undefined, { ...newState.doc.nodeAt(pos)!.attrs, id: `sht_${ulid()}` });
+            }
+          }
+          return tr.docChanged ? tr : null;
+        },
+      }),
       new Plugin({
         key: sheetChartLinkKey,
         appendTransaction(transactions, oldState, newState) {
           if (!transactions.some((tr) => tr.docChanged)) return null;
+          const metas = transactions.flatMap((tr) => (tr.getMeta(SHEET_STRUCTURE_META) as SheetStructureMeta | undefined) ?? []);
           const before = sheetsOf(oldState.doc);
           const after = sheetsOf(newState.doc);
           const changed = new Map<string, SheetAttrs>();
@@ -100,10 +153,20 @@ export const SheetChartLink = Extension.create({
             const attrs = node.attrs as ChartAttrs;
             const sheet = attrs.source ? changed.get(attrs.source.sheetId) : undefined;
             if (!attrs.source || !sheet) return false;
-            const key = `${attrs.source.sheetId}|${attrs.source.range}`;
-            if (!tables.has(key)) tables.set(key, computeLinkedTable(sheet, attrs.source.range));
+            const range = adjustRange(attrs.source.range, attrs.source.sheetId, metas);
+            if (range === null) {
+              // Its rows or columns are gone: keep the last data as the chart's own.
+              tr.setNodeMarkup(pos, undefined, { ...attrs, source: null });
+              return false;
+            }
+            const source = range === attrs.source.range ? attrs.source : { ...attrs.source, range };
+            const key = `${source.sheetId}|${range}`;
+            if (!tables.has(key)) tables.set(key, computeLinkedTable(sheet, range));
             const table = tables.get(key);
-            if (table && !sameTable(table, attrs.table)) tr.setNodeMarkup(pos, undefined, { ...attrs, table });
+            const nextTable = table && !sameTable(table, attrs.table) ? table : attrs.table;
+            if (nextTable !== attrs.table || source !== attrs.source) {
+              tr.setNodeMarkup(pos, undefined, { ...attrs, source, table: nextTable });
+            }
             return false;
           });
           return tr.docChanged ? tr : null;

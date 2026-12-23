@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const toCanvas = vi.hoisted(() => vi.fn());
 vi.mock("html-to-image", () => ({ toCanvas }));
 
+import { EXPORT_END_EVENT, EXPORT_START_EVENT } from "./events";
 import { EXPORT_WIDTH, captureSheet } from "./raster";
 
 describe("captureSheet", () => {
@@ -54,6 +55,36 @@ describe("captureSheet", () => {
     expect(live.hasAttribute("data-exporting")).toBe(false);
     expect(document.querySelectorAll(".sheet")).toHaveLength(1);
     expect(document.getElementById("egaku-export-style")).toBeNull();
+  });
+
+  it("asks blocks to render in full before copying the page, and lets them go after", async () => {
+    const live = sheet();
+    const order: string[] = [];
+    const onStart = () => {
+      order.push("start");
+      // A block that renders more on export: the copy must include it.
+      live.insertAdjacentHTML("beforeend", '<p data-late="">row 100</p>');
+    };
+    const onEnd = () => order.push("end");
+    window.addEventListener(EXPORT_START_EVENT, onStart);
+    window.addEventListener(EXPORT_END_EVENT, onEnd);
+    try {
+      await captureSheet(live);
+    } finally {
+      window.removeEventListener(EXPORT_START_EVENT, onStart);
+      window.removeEventListener(EXPORT_END_EVENT, onEnd);
+    }
+    expect(order).toEqual(["start", "end"]);
+    expect(seen!.node.querySelector("[data-late]")).not.toBeNull();
+  });
+
+  it("lets blocks go back to normal even when the capture fails", async () => {
+    toCanvas.mockRejectedValueOnce(new Error("boom"));
+    const onEnd = vi.fn();
+    window.addEventListener(EXPORT_END_EVENT, onEnd);
+    await expect(captureSheet(sheet())).rejects.toThrow("boom");
+    window.removeEventListener(EXPORT_END_EVENT, onEnd);
+    expect(onEnd).toHaveBeenCalledTimes(1);
   });
 
   it("keeps the canvas inside the safe size limits", async () => {
