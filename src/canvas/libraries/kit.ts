@@ -158,3 +158,9 @@ export const wholeBox = (w: number, h: number) => rectP(0, 0, w, h);
 export type Draft = Omit<ShapeDef, "library">;
 
 export const iconH = (h: number) => h - labelHeight(h);
+
+/** Hit region of a container: the header band and a thin border ring, so clicks inside reach the shapes within. */
+export function containerHit(w: number, h: number, header: number, border = 8): string {
+  const b = Math.min(border, w / 4);
+  return `${rectP(0, 0, w, h)} ${rectP(b, header, Math.max(w - b * 2, 1), Math.max(h - header - b, 1))}`;
+}

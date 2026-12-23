@@ -40,7 +40,7 @@ export function createShape(shape: string, rect: Rect): { id: string; element: S
       shape,
       ...rect,
       rotation: 0,
-      style: { fill: DEFAULT_FILL, stroke: DEFAULT_STROKE, strokeWidth: 2 },
+      style: { fill: getShape(shape)?.container ? "none" : DEFAULT_FILL, stroke: DEFAULT_STROKE, strokeWidth: 2 },
       text: { value: getShape(shape)?.defaultText ?? "", fontSize: 16, align: "center" },
     },
   };

@@ -44,6 +44,8 @@ export interface ShapeDef {
   defaultText?: string;
   /** Basic shapes keep their original SVG primitive so old canvases render the same. */
   primitive?: "rect" | "ellipse" | "diamond";
+  /** Holds other shapes (zones, lanes, frames): placed without fill, and only its border and header take clicks. */
+  container?: boolean;
   /** Text splits into compartments by lines that contain only `---`. */
   compartments?: boolean;
 }
