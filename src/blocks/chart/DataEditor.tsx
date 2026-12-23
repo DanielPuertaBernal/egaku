@@ -1,12 +1,10 @@
 import { useRef, type ClipboardEvent, type KeyboardEvent } from "react";
 
 import { useI18n } from "../../i18n";
-import type { ChartAttrs, ChartKind, ChartTable } from "../../format/types";
+import type { ChartAttrs, ChartTable } from "../../format/types";
 import { applyGrid, parseClipboard } from "./clipboard";
-import { kindOption } from "./summary";
+import { ChartOptions } from "./ChartOptions";
 import { addColumn, addRow, removeColumn, removeRow, setCell, setHeader } from "./table";
-
-const KINDS: ChartKind[] = ["bar", "line", "area", "pie", "scatter"];
 
 interface Props {
   /** DOM id, referenced by the toggle's `aria-controls`. */
@@ -86,54 +84,9 @@ export function DataEditor({ id, attrs, onChange }: Props) {
     />
   );
 
-  const stackable = attrs.kind === "bar" || attrs.kind === "line" || attrs.kind === "area";
-
   return (
     <div id={id} className="chart-editor" role="group" aria-label={t("chart.editorLabel")} data-chart-editor data-export-ignore contentEditable={false} ref={root}>
-      <div className="chart-editor__row">
-        <label className="chart-editor__field">
-          <span>{t("chart.type")}</span>
-          <select name="chart-kind" value={attrs.kind} onChange={(e) => onChange({ kind: e.target.value as ChartKind })}>
-            {KINDS.map((k) => (
-              <option key={k} value={k}>
-                {kindOption(k, t)}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="chart-editor__field chart-editor__field--grow">
-          <span>{t("chart.title")}</span>
-          <input
-            type="text"
-            name="chart-title"
-            autoComplete="off"
-            key={attrs.title}
-            defaultValue={attrs.title}
-            placeholder={t("chart.titlePlaceholder")}
-            onBlur={(e) => e.target.value !== attrs.title && onChange({ title: e.target.value })}
-            onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
-          />
-        </label>
-        <label className="chart-editor__check">
-          <input
-            type="checkbox"
-            name="chart-stacked"
-            checked={attrs.options.stacked}
-            disabled={!stackable}
-            onChange={(e) => onChange({ options: { ...attrs.options, stacked: e.target.checked } })}
-          />
-          {t("chart.stacked")}
-        </label>
-        <label className="chart-editor__check">
-          <input
-            type="checkbox"
-            name="chart-legend"
-            checked={attrs.options.legend}
-            onChange={(e) => onChange({ options: { ...attrs.options, legend: e.target.checked } })}
-          />
-          {t("chart.legend")}
-        </label>
-      </div>
+      <ChartOptions attrs={attrs} onChange={onChange} />
 
       <div className="chart-editor__scroll">
         <table className="chart-editor__table">

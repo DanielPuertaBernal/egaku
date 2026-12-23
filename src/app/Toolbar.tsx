@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 
 import { createChartAttrs } from "../blocks/chart";
 import { createDiagramAttrs } from "../blocks/diagram";
+import { createSheetAttrs } from "../blocks/sheet";
 import { insertBlock } from "../editor/insertBlock";
 import { useI18n } from "../i18n";
 import { ExportMenu, type ExportKind } from "./ExportMenu";
@@ -119,6 +120,13 @@ export function Toolbar(props: ToolbarProps) {
             onClick={run((e) => insertBlock(e, { type: "chart", attrs: createChartAttrs() }))}
           >
             {t("app.chart")}
+          </Tool>
+          <Tool
+            label={t("app.tableTitle")}
+            disabled={!editable}
+            onClick={run((e) => insertBlock(e, { type: "sheet", attrs: createSheetAttrs(e) }))}
+          >
+            {t("app.table")}
           </Tool>
         </div>
       </div>

@@ -2,6 +2,7 @@ import type { JSONContent } from "@tiptap/core";
 import { describe, expect, it } from "vitest";
 
 import type { ChartAttrs } from "../format/types";
+import { setLanguagePreference } from "../i18n";
 import { documentToMarkdown } from "./markdown";
 
 const doc = (...content: JSONContent[]): JSONContent => ({ type: "doc", content });
@@ -218,5 +219,74 @@ describe("custom blocks", () => {
     );
     expect(result.markdown).toBe("> ![Diagram](assets/dgm_1.svg)\n");
     expect(result.diagrams).toEqual(["dgm_1"]);
+  });
+});
+
+describe("tables (sheets)", () => {
+  const sheet = (over: Record<string, unknown> = {}): JSONContent => ({
+    type: "sheet",
+    attrs: {
+      id: "sht_1",
+      name: "Sales",
+      rows: 5,
+      columns: 3,
+      headerRow: true,
+      cells: {
+        A1: { v: "Item" },
+        B1: { v: "Price" },
+        C1: { v: "Note" },
+        A2: { v: "Pen" },
+        B2: { v: "1234.5", format: "currency", align: "right" },
+        C2: { v: "a|b" },
+        A3: { v: "Total" },
+        B3: { v: "=SUM(B2:B2)*2", format: "number" },
+      },
+      ...over,
+    },
+  });
+
+  it("writes the name in bold and a GFM table of computed values, in English", () => {
+    setLanguagePreference("en");
+    expect(md(sheet())).toBe(
+      [
+        "**Sales**",
+        "",
+        "| Item | Price | Note |",
+        "| --- | ---: | --- |",
+        "| Pen | $1,234.50 | a\\|b |",
+        "| Total | 2,469.00 |  |",
+        "",
+      ].join("\n"),
+    );
+  });
+
+  it("formats values in Spanish", () => {
+    setLanguagePreference("es");
+    try {
+      expect(md(sheet())).toContain("| Total | 2.469,00 |  |");
+      expect(md(sheet())).toContain("| Pen | $1.234,50 | a\\|b |");
+    } finally {
+      setLanguagePreference("en");
+    }
+  });
+
+  it("uses the column letters when there is no header row", () => {
+    expect(md(sheet({ headerRow: false, name: "" }))).toMatch(/^\| A \| B \| C \|\n\| --- \| ---: \| --- \|\n\| Item \| Price \| Note \|\n/);
+  });
+
+  it("escapes pipes and turns line breaks into <br>, and shows error codes", () => {
+    const out = md(sheet({ cells: { A1: { v: "h" }, A2: { v: "one\ntwo|x" }, B2: { v: "=1/0" } } }));
+    expect(out).toContain("| one<br>two\\|x | #DIV/0! |");
+  });
+
+  it("keeps blocks around it and does not list a linked chart differently", () => {
+    const chart: JSONContent = {
+      type: "chart",
+      attrs: { id: "cht_1", title: "Sales", kind: "bar", table: { columns: ["a", "b"], rows: [["x", 1]] }, options: {}, source: { sheetId: "sht_1", range: "A1:B2" } },
+    };
+    const result = documentToMarkdown(doc(p(t("before")), sheet(), chart));
+    expect(result.markdown.startsWith("before\n\n**Sales**\n\n| Item")).toBe(true);
+    expect(result.markdown.trimEnd().endsWith("![Sales](assets/cht_1.svg)")).toBe(true);
+    expect(result.charts.map((c) => c.id)).toEqual(["cht_1"]);
   });
 });

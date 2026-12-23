@@ -54,6 +54,33 @@ export interface ChartAttrs {
   title: string;
   table: ChartTable;
   options: { stacked: boolean; legend: boolean };
+  /** Set when the chart is linked to a table: its `table` is then a synced copy of that range. */
+  source?: { sheetId: string; range: string };
+}
+
+// ── Data tables (sheets) ─────────────────────────────────────────────────
+
+/** Display formats a cell can use. `date` renders a date serial number. */
+export type CellFormat = "general" | "number" | "integer" | "percent" | "currency" | "date";
+
+export interface SheetCell {
+  /** Raw input: a literal, or a formula when it starts with "=". */
+  v: string;
+  format?: CellFormat;
+  align?: "left" | "center" | "right";
+  bold?: boolean;
+}
+
+export interface SheetAttrs {
+  /** "sht_<ulid>" */
+  id: string;
+  name: string;
+  rows: number;
+  columns: number;
+  /** Sparse, keyed by address ("A1"). */
+  cells: Record<string, SheetCell>;
+  colWidths?: number[];
+  headerRow: boolean;
 }
 
 // ── Diagram canvas ───────────────────────────────────────────────────────

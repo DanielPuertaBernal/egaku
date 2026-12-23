@@ -23,7 +23,7 @@ Egaku (描く, "to draw" in Japanese) is a desktop app for people who explain th
 <tr>
 <td width="33%" valign="top"><b>📝 Documents</b><br>Headings, lists, quotes, code and images in one clean page.</td>
 <td width="33%" valign="top"><b>🧩 Diagrams</b><br>A built-in canvas with 120+ shapes in seven libraries: basic, flowchart, UML, entity-relationship, infrastructure, network and cloud.</td>
-<td width="33%" valign="top"><b>📊 Charts</b><br>Bar, line, area, pie and scatter charts from data you paste from any spreadsheet.</td>
+<td width="33%" valign="top"><b>📊 Tables and charts</b><br>Data tables with spreadsheet formulas, and charts linked to them that update as the numbers change.</td>
 </tr>
 <tr>
 <td valign="top"><b>📤 Export</b><br>Markdown with assets, vector PDF, or one long PNG.</td>
@@ -71,7 +71,8 @@ Documents are made of blocks. Write headings, paragraphs, lists, quotes and code
 |---|---|
 | New, open, save, save as | Toolbar, or Ctrl+N, Ctrl+O, Ctrl+S, Ctrl+Shift+S |
 | Add an image | Paste it, drop it on the page, or use **Image** |
-| Add a chart | **Chart**, then **Edit data** |
+| Add a table | **Table**, then type; Tab moves right, Enter starts the next row |
+| Add a chart | **Chart**, then **Edit data**; or select a range in a table and press **Create chart** |
 | Add a diagram | **Diagram**, then double-click it or press **Edit diagram** |
 | Export | **Export** → Markdown, PDF or Image (PNG) |
 
@@ -93,6 +94,19 @@ Each diagram block opens a full canvas editor with a searchable shape library, a
 - **Precise editing:** grouping, copy and paste, rotation, and snapping to the grid and to other shapes (hold Alt to move freely).
 
 Shortcuts: V select, R rectangle, O ellipse, D diamond, T text, L line; Ctrl+G group, Ctrl+Shift+G ungroup; Ctrl+C, Ctrl+X, Ctrl+V and Ctrl+D copy, cut, paste and duplicate; Delete removes; Ctrl+Z and Ctrl+Shift+Z undo and redo; arrow keys nudge (Shift for 10 px); Ctrl+wheel zooms, wheel or Space+drag pans. Drag the round handle above a shape to rotate it (Shift for 15° steps).
+
+### Tables with formulas
+
+A table block works like a small spreadsheet. Type values and formulas, and the totals update as you go.
+
+<p align="center">
+  <img src="docs/images/tables.png" alt="A table of sales per region with SUM totals, and a bar chart linked to it" width="720">
+</p>
+
+- **Formulas:** `=B2*C2`, ranges such as `A1:B5`, absolute references (`$A$1`) and the operators `+ - * / ^ & %` and comparisons.
+- **Functions in English or Spanish:** SUM/SUMA, AVERAGE/PROMEDIO, MIN, MAX, COUNT/CONTAR, ROUND/REDONDEAR, IF/SI, SUMIF/SUMAR.SI, COUNTIF/CONTAR.SI, VLOOKUP/BUSCARV, CONCAT, LEFT/IZQUIERDA, TODAY/HOY and more. Errors read like Excel's: `#DIV/0!`, `#REF!`, `#NAME?`.
+- **Spreadsheet habits:** Σ AutoSum, a fill handle that continues series (1, 2, 3…, months, weekdays, "Item 1") and copies formulas, copy and paste with Excel and Google Sheets, insert and delete rows and columns, sorting, number formats (number, percent, currency, date), bold, alignment and column widths.
+- **Linked charts:** select a range and press **Create chart**. The chart follows the table: edit a number, add a row, and it updates. Undo reverts both together.
 
 ### Chart your data
 

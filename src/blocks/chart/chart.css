@@ -232,3 +232,22 @@
 .chart-editor__check input:focus-visible {
   outline-offset: 2px;
 }
+
+.chart-block__source,
+.chart-block__lost {
+  margin: 6px 0 0;
+  font: 13px/1.4 var(--font-ui);
+  color: var(--ink-muted);
+  text-wrap: pretty;
+}
+
+.chart-block__lost {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.chart-editor > p.chart-editor__hint {
+  margin: 0;
+}

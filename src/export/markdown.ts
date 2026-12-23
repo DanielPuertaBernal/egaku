@@ -1,7 +1,9 @@
 // Serializes a TipTap document to Markdown. Pure: no DOM, no Tauri.
 import type { JSONContent } from "@tiptap/core";
 
-import type { ChartAttrs } from "../format/types";
+import { evaluateSheet, formatValue, toAddress, columnToName } from "../blocks/sheet/engine";
+import { sheetRows } from "../blocks/sheet/svg";
+import type { ChartAttrs, SheetAttrs } from "../format/types";
 import { getI18n } from "../i18n";
 
 export interface MarkdownResult {
@@ -85,9 +87,42 @@ function block(node: JSONContent, found: Collector): string {
       found.charts.set(attrs.id, attrs);
       return `![${escapeAlt(attrs.title || getI18n().t("export.chartAlt"))}](assets/${attrs.id}.svg)`;
     }
+    case "sheet":
+      return sheetTable(node.attrs as SheetAttrs | undefined);
     default:
       return unknown(node, found);
   }
+}
+
+/** The table's name in bold, then a GFM table of its computed, formatted values. */
+function sheetTable(attrs: SheetAttrs | undefined): string {
+  if (!attrs || !(attrs.rows > 0) || !(attrs.columns > 0)) return "";
+  const { locale } = getI18n();
+  const values = evaluateSheet(attrs);
+  const shown = sheetRows(attrs, values);
+  const line = (row: number) =>
+    Array.from({ length: attrs.columns }, (_, col) => {
+      const address = toAddress(col, row);
+      return tableCell(formatValue(values.get(address) ?? null, attrs.cells[address]?.format, locale));
+    });
+  const aligns = Array.from({ length: attrs.columns }, (_, col) => {
+    const found = Array.from({ length: attrs.rows }, (_, row) => attrs.cells[toAddress(col, row)]?.align).find(Boolean);
+    return found === "right" ? "---:" : found === "center" ? ":---:" : found === "left" ? ":---" : "---";
+  });
+  const head = shown.header ? line(0) : Array.from({ length: attrs.columns }, (_, col) => columnToName(col));
+  const rows = [head, aligns];
+  for (let row = shown.first; row < shown.end; row++) rows.push(line(row));
+  const table = rows.map((cells) => `| ${cells.join(" | ")} |`).join("\n");
+  const name = attrs.name.trim();
+  return name ? `**${escapeText(name.replace(/\s+/g, " "))}**\n\n${table}` : table;
+}
+
+/** Keeps a value inside its cell: pipes and backslashes are escaped, line breaks become `<br>`. */
+function tableCell(text: string): string {
+  return text
+    .replace(/[\\|*_`[\]<>~]/g, "\\$&")
+    .replace(/\r\n|\r|\n/g, "<br>")
+    .trim();
 }
 
 function unknown(node: JSONContent, found: Collector): string {

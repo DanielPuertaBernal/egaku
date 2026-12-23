@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
 
-import { collectMedia, fixSvgQuotes, sniffImage } from "./media";
+import { collectMedia, fixSvgQuotes, loadMedia, sniffImage } from "./media";
 
 describe("fixSvgQuotes", () => {
   it("turns ECharts' double-quoted font families into well-formed XML", () => {
@@ -43,10 +43,38 @@ describe("collectMedia", () => {
         { type: "image", attrs: { assetId: "a.png" } },
         { type: "blockquote", content: [{ type: "diagram", attrs: { id: "dgm_1" } }] },
         { type: "chart", attrs: { id: "cht_1" } },
+        { type: "sheet", attrs: { id: "sht_1" } },
       ],
     });
+    expect([...found.sheets.keys()]).toEqual(["sht_1"]);
     expect([...found.images]).toEqual(["a.png"]);
     expect([...found.diagrams]).toEqual(["dgm_1"]);
     expect([...found.charts.keys()]).toEqual(["cht_1"]);
+  });
+});
+
+describe("loadMedia with tables", () => {
+  const sources = { image: async () => null, preview: async () => null };
+  const sheet = {
+    id: "sht_1",
+    name: " Sales ",
+    rows: 8,
+    columns: 2,
+    headerRow: true,
+    cells: { A1: { v: "Item" }, B1: { v: "Qty" }, A2: { v: "Pen" }, B2: { v: "=1+2" }, A3: { v: "Ink" }, B3: { v: "4" } },
+  };
+
+  it("renders the header and each used body row as its own SVG, and records the size", async () => {
+    const media = await loadMedia({ type: "doc", content: [{ type: "sheet", attrs: sheet }] }, sources);
+    expect(media.sizes.sheets?.sht_1).toEqual({ width: 192, rowHeight: 24, header: true, first: 1, end: 3, name: "Sales" });
+    expect([...media.svgs.keys()]).toEqual(["sheet:sht_1:h", "sheet:sht_1:1", "sheet:sht_1:2"]);
+    const parse = (key: string) => new DOMParser().parseFromString(media.svgs.get(key)!, "image/svg+xml");
+    expect(parse("sheet:sht_1:1").querySelectorAll("text")[1].textContent).toBe("3");
+    expect(parse("sheet:sht_1:h").querySelectorAll("text")[0].textContent).toBe("Item");
+  });
+
+  it("marks a table without rows as unavailable", async () => {
+    const media = await loadMedia({ type: "doc", content: [{ type: "sheet", attrs: { ...sheet, rows: 0, cells: {} } }] }, sources);
+    expect(media.sizes.sheets?.sht_1).toBeNull();
   });
 });

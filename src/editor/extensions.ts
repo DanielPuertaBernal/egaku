@@ -4,6 +4,8 @@ import StarterKit from "@tiptap/starter-kit";
 
 import { ChartBlock } from "../blocks/chart";
 import { DiagramBlock } from "../blocks/diagram";
+import { SheetBlock } from "../blocks/sheet";
+import { SheetChartLink } from "../blocks/sheet/link";
 import { getI18n } from "../i18n";
 import { ImageBlock } from "../blocks/image/ImageBlock";
 
@@ -17,5 +19,7 @@ export function createExtensions(): AnyExtension[] {
     ImageBlock,
     DiagramBlock,
     ChartBlock,
+    SheetBlock,
+    SheetChartLink,
   ];
 }

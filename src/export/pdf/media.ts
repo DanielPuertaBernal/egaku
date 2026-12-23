@@ -2,7 +2,10 @@
 import type { JSONContent } from "@tiptap/core";
 
 import { renderChartSvg } from "../../blocks/chart";
-import type { ChartAttrs } from "../../format/types";
+import { evaluateSheet } from "../../blocks/sheet/engine";
+import { renderSheetSvg, SHEET_ROW_HEIGHT, sheetRows, sheetWidth } from "../../blocks/sheet/svg";
+import type { ChartAttrs, SheetAttrs } from "../../format/types";
+import { getI18n } from "../../i18n";
 import type { MediaSize, MediaSizes } from "./types";
 
 export interface RasterImage {
@@ -14,7 +17,7 @@ export interface LoadedMedia {
   sizes: MediaSizes;
   /** Keyed by asset id. */
   images: Map<string, RasterImage>;
-  /** Keyed by `diagram:<id>` and `chart:<id>`. */
+  /** Keyed by `diagram:<id>`, `chart:<id>`, `sheet:<id>:h` and `sheet:<id>:<row>`. */
   svgs: Map<string, string>;
 }
 
@@ -29,14 +32,16 @@ interface Found {
   images: Set<string>;
   diagrams: Set<string>;
   charts: Map<string, ChartAttrs>;
+  sheets: Map<string, SheetAttrs>;
 }
 
 export function collectMedia(doc: JSONContent): Found {
-  const found: Found = { images: new Set(), diagrams: new Set(), charts: new Map() };
+  const found: Found = { images: new Set(), diagrams: new Set(), charts: new Map(), sheets: new Map() };
   const walk = (node: JSONContent) => {
     if (node.type === "image" && node.attrs?.assetId) found.images.add(String(node.attrs.assetId));
     else if (node.type === "diagram" && node.attrs?.id) found.diagrams.add(String(node.attrs.id));
     else if (node.type === "chart" && node.attrs?.id) found.charts.set(String(node.attrs.id), node.attrs as ChartAttrs);
+    else if (node.type === "sheet" && node.attrs?.id) found.sheets.set(String(node.attrs.id), node.attrs as SheetAttrs);
     node.content?.forEach(walk);
   };
   walk(doc);
@@ -133,7 +138,7 @@ async function loadImage(bytes: Uint8Array): Promise<(RasterImage & { size: Medi
 export async function loadMedia(doc: JSONContent, sources: MediaSources): Promise<LoadedMedia> {
   const found = collectMedia(doc);
   const loaded: LoadedMedia = {
-    sizes: { images: {}, diagrams: {}, charts: {} },
+    sizes: { images: {}, diagrams: {}, charts: {}, sheets: {} },
     images: new Map(),
     svgs: new Map(),
   };
@@ -173,6 +178,29 @@ export async function loadMedia(doc: JSONContent, sources: MediaSources): Promis
       loaded.sizes.charts[id] = size;
     } catch {
       // A chart that cannot be rendered is drawn as a placeholder.
+    }
+  }
+  const { locale } = getI18n();
+  for (const [id, attrs] of found.sheets) {
+    loaded.sizes.sheets![id] = null;
+    try {
+      const values = evaluateSheet(attrs);
+      const shown = sheetRows(attrs, values);
+      if (shown.end <= shown.first && !shown.header) continue;
+      if (shown.header) loaded.svgs.set(`sheet:${id}:h`, renderSheetSvg(attrs, values, locale, { header: true }));
+      for (let row = shown.first; row < shown.end; row++) {
+        loaded.svgs.set(`sheet:${id}:${row}`, renderSheetSvg(attrs, values, locale, { rows: [row, row + 1] }));
+      }
+      loaded.sizes.sheets![id] = {
+        width: sheetWidth(attrs),
+        rowHeight: SHEET_ROW_HEIGHT,
+        header: shown.header,
+        first: shown.first,
+        end: shown.end,
+        name: attrs.name.trim(),
+      };
+    } catch {
+      // A table that cannot be rendered is drawn as a placeholder.
     }
   }
   return loaded;

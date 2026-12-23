@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const toCanvas = vi.hoisted(() => vi.fn());
 vi.mock("html-to-image", () => ({ toCanvas }));
 
+import { EXPORT_END_EVENT, EXPORT_START_EVENT } from "./events";
 import { EXPORT_WIDTH, captureSheet } from "./raster";
 
 describe("captureSheet", () => {
@@ -56,10 +57,69 @@ describe("captureSheet", () => {
     expect(document.getElementById("egaku-export-style")).toBeNull();
   });
 
+  it("asks blocks to render in full before copying the page, and lets them go after", async () => {
+    const live = sheet();
+    const order: string[] = [];
+    const onStart = () => {
+      order.push("start");
+      // A block that renders more on export: the copy must include it.
+      live.insertAdjacentHTML("beforeend", '<p data-late="">row 100</p>');
+    };
+    const onEnd = () => order.push("end");
+    window.addEventListener(EXPORT_START_EVENT, onStart);
+    window.addEventListener(EXPORT_END_EVENT, onEnd);
+    try {
+      await captureSheet(live);
+    } finally {
+      window.removeEventListener(EXPORT_START_EVENT, onStart);
+      window.removeEventListener(EXPORT_END_EVENT, onEnd);
+    }
+    expect(order).toEqual(["start", "end"]);
+    expect(seen!.node.querySelector("[data-late]")).not.toBeNull();
+  });
+
+  it("lets blocks go back to normal even when the capture fails", async () => {
+    toCanvas.mockRejectedValueOnce(new Error("boom"));
+    const onEnd = vi.fn();
+    window.addEventListener(EXPORT_END_EVENT, onEnd);
+    await expect(captureSheet(sheet())).rejects.toThrow("boom");
+    window.removeEventListener(EXPORT_END_EVENT, onEnd);
+    expect(onEnd).toHaveBeenCalledTimes(1);
+  });
+
   it("keeps the canvas inside the safe size limits", async () => {
     vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockReturnValue(30000);
     await captureSheet(sheet());
     const ratio = seen?.options.pixelRatio as number;
     expect(30000 * ratio).toBeLessThanOrEqual(16384);
+  });
+
+  it("hides the editing aids of a table in the copy, always on the light theme", async () => {
+    const live = sheet();
+    live.setAttribute("data-theme", "dark");
+    live.innerHTML =
+      '<div class="ProseMirror"><div data-sheet-id="s1">' +
+      '<div class="toolbar" data-export-ignore>tools</div>' +
+      '<div class="formula-bar" data-export-ignore>fx</div>' +
+      '<table><tr><td>1</td></tr></table>' +
+      '<div class="selection" data-export-hide></div><div class="fill-handle" data-export-hide></div>' +
+      "</div></div>";
+    const seenStyles: Record<string, { display: string; visibility: string }> = {};
+    toCanvas.mockImplementation(async (node: HTMLElement) => {
+      for (const name of ["toolbar", "formula-bar", "selection", "fill-handle"]) {
+        const { display, visibility } = getComputedStyle(node.querySelector(`.${name}`)!);
+        seenStyles[name] = { display, visibility };
+      }
+      seen = { node, options: {}, attached: true, marked: true };
+      return document.createElement("canvas");
+    });
+    await captureSheet(live);
+    expect(seenStyles.toolbar.visibility).toBe("hidden");
+    expect(seenStyles["formula-bar"].visibility).toBe("hidden");
+    expect(seenStyles.selection.display).toBe("none");
+    expect(seenStyles["fill-handle"].display).toBe("none");
+    expect(seen?.node.getAttribute("data-theme")).toBe("light");
+    expect(live.getAttribute("data-theme")).toBe("dark");
+    expect(live.querySelector(".selection")).not.toBeNull();
   });
 });
