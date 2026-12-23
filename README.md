@@ -13,7 +13,7 @@ Desktop app for Linux and Windows to write block-based documents with diagrams, 
 |---|---|
 | Platforms | Linux and Windows |
 | App model | Block-based document; each diagram block opens its own free-form canvas |
-| Diagram canvas | Custom editor: basic shapes, smart connectors, images, shape libraries |
+| Diagram canvas | Custom editor: smart connectors, images, and libraries of basic, flowchart, UML, entity-relationship, infrastructure, network and cloud shapes |
 | Charts | Data chart blocks backed by an editable table that accepts pasted cells from Excel/Sheets |
 | Storage | One file per document (zip with JSON and embedded assets) |
 | Markdown export | `document.md` plus an `assets/` folder with SVG/PNG files |
@@ -44,6 +44,8 @@ In the diagram editor:
 
 - **Shapes:** pick them from the library panel (searchable), click to place or drag onto the canvas. See [docs/shapes.md](docs/shapes.md).
 - **Connectors:** draw a line from one shape to another; its ends stick to the shapes and follow them. The line tool stays on after each line, so you can connect several shapes in a row; press Esc to finish. Switch between straight and orthogonal routes in the panel and drag the handles on a line to bend it.
+- **Relationship ends:** arrows, UML ends (inheritance, composition, aggregation) and crow's foot ends for entity-relationship models (one, many, zero or many, ...).
+- **Containers:** zones such as subnets, VPCs and swimlanes hold other shapes; click their border or header to select them.
 - **Line style:** shapes and connectors can be solid, dashed, or dotted (panel, "Line style").
 - **Shortcuts:** V select, R rectangle, O ellipse, D diamond, T text, L line; Ctrl+G group, Ctrl+Shift+G ungroup; Ctrl+C / Ctrl+X / Ctrl+V / Ctrl+D copy, cut, paste, duplicate; Delete removes; Ctrl+Z / Ctrl+Shift+Z undo and redo; arrow keys nudge (Shift for 10 px); Ctrl+wheel zooms, wheel or Space+drag pans.
 - **Rotation and snapping:** drag the round handle above a shape to rotate it (Shift for 15° steps). Moving, resizing and drawing snap to the grid and to other shapes' edges and centers; hold Alt to move freely.

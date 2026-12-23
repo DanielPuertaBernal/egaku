@@ -13,14 +13,17 @@ Objective: a much more complete UML and infrastructure catalog (network, firewal
 
 | ID | Specs | Route | Status | Commit |
 |---|---|---|---|---|
-| T1 | S4 | inline (prep: one file per library, shape messages area) | pending | |
-| T2 | S2 | delegated writer A (parallel) | pending | |
-| T3 | S1, S2 (ER library), S4 | delegated writer B (parallel) | pending | |
-| T4 | S3, S4 | delegated writer C (parallel) | pending | |
-| T5 | S4 | inline (docs/shapes.md sections, seam check, screenshots) | pending | |
+| T1 | S4 | inline (prep: one file per library, shape messages area) | done | 4b0b658, fd51bee |
+| T2 | S2 | delegated writer A (parallel) | done | see log |
+| T3 | S1, S2 (ER library), S4 | delegated writer B (parallel) | done | see log |
+| T4 | S3, S4 | delegated writer C (parallel) | done | see log |
+| T5 | S4 | inline (docs/shapes.md sections, seam check, screenshots) | done | see log |
 
 Route evidence: T2-T4 are independent units with disjoint files after T1, each several hundred lines, launched together.
 
 ## Log
 
 - L1 (2026-12-22, user): "otra cosas siento qeu estamos muy cortos de figurtas uml y de infrastrucuctra pdomaos ir agreagasmo asm coasas admas el tipod e terminaciona para las resacioenbs no tneosmos foram de agregar la punta de muchos a muchos de muchso amuchaos, en el de infrastrucutra falta agregas cosas como firewall consepts de redes, cloud de modo que este muy completo,"
+- L2: Writers A, B, C done. A: 10 ends (UML triangleOpen, diamond, diamondOpen; crow's foot one, onlyOne, zeroOrOne, many, oneOrMany, zeroOrMany), RED observed. B: 19 UML + 10 ER shapes. C: 14 infra + 19 network + 26 cloud shapes. Previews reviewed by the parent.
+- L3: Parent added `container` shapes (zones, swimlane, fragment, system boundary): no default fill and border-only hit; generic shape tests cover every shape. Seam check: `pnpm test` 1020 passed, `tsc` clean.
+- L4 (2026-12-22, user): "con el repo publicado los nuevos cambios los integras como prs de develop a main"
