@@ -24,7 +24,7 @@ Desktop app for Linux and Windows to write block-based documents with diagrams, 
 ### Scope
 
 - **v1 (done):** document blocks, basic shapes, images, data charts, MD/PDF/PNG export
-- **v2:** smart connectors and shape libraries; the v1 canvas format already has the fields they need
+- **v2 (done):** smart connectors with orthogonal routing, shape libraries (basic, flowchart, UML, infrastructure), grouping, copy and paste, rotation, snapping, vector PDF
 
 ## Using Egaku
 
@@ -38,14 +38,19 @@ Desktop app for Linux and Windows to write block-based documents with diagrams, 
 
 The seal next to the document name is filled when everything is saved and outlined when there are unsaved changes.
 
-Diagram editor shortcuts: V select, R rectangle, O ellipse, D diamond, T text, L line; Delete removes; Ctrl+Z / Ctrl+Shift+Z undo and redo; arrow keys nudge (Shift for 10 px); Ctrl+wheel zooms, wheel or Space+drag pans.
+In the diagram editor:
+
+- **Shapes:** pick them from the library panel (searchable), click to place or drag onto the canvas. See [docs/shapes.md](docs/shapes.md).
+- **Connectors:** draw a line from one shape to another; its ends stick to the shapes and follow them. Switch between straight and orthogonal routes in the panel and drag the handles on a line to bend it.
+- **Shortcuts:** V select, R rectangle, O ellipse, D diamond, T text, L line; Ctrl+G group, Ctrl+Shift+G ungroup; Ctrl+C / Ctrl+X / Ctrl+V / Ctrl+D copy, cut, paste, duplicate; Delete removes; Ctrl+Z / Ctrl+Shift+Z undo and redo; arrow keys nudge (Shift for 10 px); Ctrl+wheel zooms, wheel or Space+drag pans.
+- **Rotation and snapping:** drag the round handle above a shape to rotate it (Shift for 15° steps). Moving, resizing and drawing snap to the grid and to other shapes' edges and centers; hold Alt to move freely.
 
 ### Known limitations
 
-- PDF export is a picture of each page: text in the PDF cannot be selected or searched.
-- PNG and PDF export capture the document as shown on screen, at the sheet's width.
-- The diagram editor has no grouping, copy and paste of shapes, rotation handles, or snapping yet.
-- Diagram canvases whose block was deleted stay inside the `.egaku` file; only unused images are removed on save.
+- PDF fonts cover Latin scripts (including accents and ñ); Chinese, Japanese, Korean, and emoji are not embedded yet.
+- Orthogonal connector routes avoid the two shapes they connect, not other shapes in the way.
+- Snapping does not apply to resizing rotated shapes, dragging connector ends, or nudging with the arrow keys; several selected elements cannot be rotated together.
+- Images copied from a diagram in one document and pasted into another document show as missing, because images belong to their document.
 
 ## Development
 
