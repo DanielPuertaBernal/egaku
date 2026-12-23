@@ -199,7 +199,8 @@ export function CanvasEditor({ diagramId, onClose }: CanvasEditorProps) {
   const editingRef = useRef<Editing | null>(null);
   const [marquee, setMarquee] = useState<Rect | null>(null);
   const [hover, setHover] = useState<{ elementId: string; anchor: Anchor } | null>(null);
-  const [libraryOpen, setLibraryOpen] = useState(true);
+  // Narrow windows start with the library closed so the stage stays usable.
+  const [libraryOpen, setLibraryOpen] = useState(() => !window.matchMedia?.("(max-width: 899px)").matches);
   const [spaceDown, setSpaceDown] = useState(false);
   const spaceRef = useRef(false);
   const [guides, setGuides] = useState<Guide[]>([]);
@@ -1089,7 +1090,10 @@ export function CanvasEditor({ diagramId, onClose }: CanvasEditorProps) {
         </button>
       </header>
 
-      <div className={libraryOpen ? "cv-body cv-body--library" : "cv-body"} inert={confirmDiscard}>
+      <div
+        className={`cv-body${libraryOpen ? " cv-body--library" : ""}${selection.length === 0 ? " cv-body--idle" : ""}`}
+        inert={confirmDiscard}
+      >
         <nav className="cv-rail" aria-label={t("canvas.tools")}>
           {TOOLS.map((entry) => (
             <button

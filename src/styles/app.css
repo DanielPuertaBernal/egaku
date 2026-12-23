@@ -50,6 +50,19 @@ button {
   touch-action: manipulation;
 }
 
+/* Drawn by the app, not the platform: WebKitGTK's native select clips its
+   text inside fixed-height controls and ignores the theme. */
+select {
+  appearance: none;
+  -webkit-appearance: none;
+  line-height: normal;
+  background-image: var(--chevron);
+  background-repeat: no-repeat;
+  background-position: right 8px center;
+  background-size: 12px 12px;
+  cursor: pointer;
+}
+
 .skip-link {
   position: absolute;
   top: 8px;
@@ -118,40 +131,84 @@ button {
   box-shadow: var(--shadow-sheet);
 }
 
-/* The editor hides the browser outline, so the sheet shows where typing goes. */
+/* The editor hides the browser outline, so the sheet shows where typing goes.
+   A quiet line, so it never competes with a selected block's frame. */
 .sheet:has(.ProseMirror:focus-visible) {
-  outline: 2px solid var(--ai);
-  outline-offset: 2px;
+  box-shadow: var(--shadow-sheet), 0 0 0 1px var(--line-strong);
 }
 
 /* ── Toolbar ────────────────────────────────────────────────────────── */
 
+/* One row on wide windows; on narrower ones the editing tools move to a
+   second row of their own instead of wrapping one button at a time. */
 .toolbar {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas: "doc edit end";
   align-items: center;
-  gap: 4px;
+  gap: 6px 4px;
   min-height: var(--toolbar-height);
   padding: 8px 12px;
   background: var(--sheet);
   border-bottom: 1px solid var(--line);
 }
 
+.toolbar__doc,
+.toolbar__edit,
+.toolbar__end {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.toolbar__doc {
+  grid-area: doc;
+}
+
+.toolbar__edit {
+  grid-area: edit;
+  padding-left: 8px;
+  margin-left: 4px;
+  border-left: 1px solid var(--line);
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.toolbar__end {
+  grid-area: end;
+  justify-self: end;
+}
+
+@media (max-width: 1239px) {
+  .toolbar {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "doc end"
+      "edit edit";
+  }
+
+  .toolbar__edit {
+    padding: 6px 0 0;
+    margin: 0;
+    border-left: 0;
+    border-top: 1px solid var(--line);
+  }
+}
+
 .toolbar__group {
   display: flex;
+  flex: none;
   align-items: center;
   gap: 2px;
 }
 
 .toolbar__divider {
+  flex: none;
   width: 1px;
   height: 24px;
   margin: 0 8px;
   background: var(--line);
-}
-
-.toolbar__spacer {
-  flex: 1;
 }
 
 .toolbar__title {
