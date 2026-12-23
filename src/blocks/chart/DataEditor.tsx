@@ -13,13 +13,15 @@ const KINDS: { value: ChartKind; label: string }[] = [
 ];
 
 interface Props {
+  /** DOM id, referenced by the toggle's `aria-controls`. */
+  id: string;
   attrs: ChartAttrs;
   onChange(patch: Partial<ChartAttrs>): void;
 }
 
 const show = (cell: string | number | null) => (cell === null ? "" : String(cell));
 
-export function DataEditor({ attrs, onChange }: Props) {
+export function DataEditor({ id, attrs, onChange }: Props) {
   const root = useRef<HTMLDivElement>(null);
   const { table } = attrs;
   const setTable = (next: ChartTable) => {
@@ -70,8 +72,11 @@ export function DataEditor({ attrs, onChange }: Props) {
 
   const cell = (row: number, col: number, value: string, label: string) => (
     <input
+      name={`chart-cell-${row}-${col}`}
+      autoComplete="off"
+      inputMode={row > 0 && col > 0 ? "decimal" : undefined}
       key={`${row}:${col}:${value}`}
-      className="chart-editor__cell"
+      className={`chart-editor__cell${row > 0 && col > 0 ? " chart-editor__cell--num" : ""}`}
       data-r={row}
       data-c={col}
       defaultValue={value}
@@ -87,11 +92,11 @@ export function DataEditor({ attrs, onChange }: Props) {
   const stackable = attrs.kind === "bar" || attrs.kind === "line" || attrs.kind === "area";
 
   return (
-    <div className="chart-editor" data-chart-editor data-export-ignore contentEditable={false} ref={root}>
+    <div id={id} className="chart-editor" role="group" aria-label="Chart data editor" data-chart-editor data-export-ignore contentEditable={false} ref={root}>
       <div className="chart-editor__row">
         <label className="chart-editor__field">
           <span>Chart type</span>
-          <select value={attrs.kind} onChange={(e) => onChange({ kind: e.target.value as ChartKind })}>
+          <select name="chart-kind" value={attrs.kind} onChange={(e) => onChange({ kind: e.target.value as ChartKind })}>
             {KINDS.map((k) => (
               <option key={k.value} value={k.value}>
                 {k.label}
@@ -103,9 +108,11 @@ export function DataEditor({ attrs, onChange }: Props) {
           <span>Title</span>
           <input
             type="text"
+            name="chart-title"
+            autoComplete="off"
             key={attrs.title}
             defaultValue={attrs.title}
-            placeholder="No title"
+            placeholder="Quarterly revenue…"
             onBlur={(e) => e.target.value !== attrs.title && onChange({ title: e.target.value })}
             onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
           />
@@ -113,6 +120,7 @@ export function DataEditor({ attrs, onChange }: Props) {
         <label className="chart-editor__check">
           <input
             type="checkbox"
+            name="chart-stacked"
             checked={attrs.options.stacked}
             disabled={!stackable}
             onChange={(e) => onChange({ options: { ...attrs.options, stacked: e.target.checked } })}
@@ -122,6 +130,7 @@ export function DataEditor({ attrs, onChange }: Props) {
         <label className="chart-editor__check">
           <input
             type="checkbox"
+            name="chart-legend"
             checked={attrs.options.legend}
             onChange={(e) => onChange({ options: { ...attrs.options, legend: e.target.checked } })}
           />
@@ -131,6 +140,7 @@ export function DataEditor({ attrs, onChange }: Props) {
 
       <div className="chart-editor__scroll">
         <table className="chart-editor__table">
+          <caption className="chart-block__sr">Chart data. Edit a cell, then press Enter to move down.</caption>
           <thead>
             <tr>
               {table.columns.map((name, c) => (
@@ -141,7 +151,7 @@ export function DataEditor({ attrs, onChange }: Props) {
                       <button
                         type="button"
                         className="chart-editor__icon"
-                        aria-label={`Remove column ${name || c}`}
+                        aria-label={`Remove column ${name || `Series ${c}`}`}
                         title="Remove column"
                         disabled={table.columns.length <= 2}
                         onClick={() => setTable(removeColumn(table, c))}
@@ -152,20 +162,29 @@ export function DataEditor({ attrs, onChange }: Props) {
                   </div>
                 </th>
               ))}
-              <th className="chart-editor__gutter" aria-hidden="true" />
+              <th className="chart-editor__gutter"><span className="chart-block__sr">Remove row</span></th>
             </tr>
           </thead>
           <tbody>
             {table.rows.map((r, i) => (
               <tr key={i}>
-                {table.columns.map((_, c) => (
-                  <td key={c}>{cell(i + 1, c, show(r[c] ?? null), `Row ${i + 1}, ${table.columns[c] || `column ${c + 1}`}`)}</td>
-                ))}
+                {table.columns.map((_, c) => {
+                  const column = table.columns[c] || `Column ${c + 1}`;
+                  const category = show(r[0] ?? null);
+                  const label = c === 0 ? `${column}, row ${i + 1}` : `${column}, row ${i + 1}${category ? ` (${category})` : ""}`;
+                  return c === 0 ? (
+                    <th key={c} scope="row">
+                      {cell(i + 1, c, show(r[c] ?? null), label)}
+                    </th>
+                  ) : (
+                    <td key={c}>{cell(i + 1, c, show(r[c] ?? null), label)}</td>
+                  );
+                })}
                 <td className="chart-editor__gutter">
                   <button
                     type="button"
                     className="chart-editor__icon"
-                    aria-label={`Remove row ${i + 1}`}
+                    aria-label={`Remove row ${i + 1}${show(r[0] ?? null) ? ` (${show(r[0] ?? null)})` : ""}`}
                     title="Remove row"
                     disabled={table.rows.length <= 1}
                     onClick={() => setTable(removeRow(table, i))}
@@ -181,10 +200,10 @@ export function DataEditor({ attrs, onChange }: Props) {
 
       <div className="chart-editor__row">
         <button type="button" className="chart-editor__button" onClick={() => setTable(addRow(table))}>
-          Add row
+          Add Row
         </button>
         <button type="button" className="chart-editor__button" onClick={() => setTable(addColumn(table))}>
-          Add column
+          Add Column
         </button>
         <span className="chart-editor__hint">Paste cells from a spreadsheet into any cell.</span>
       </div>

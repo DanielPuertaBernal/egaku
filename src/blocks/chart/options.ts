@@ -1,6 +1,7 @@
 import type { EChartsCoreOption } from "echarts/core";
 
 import type { ChartAttrs, ChartCell } from "../../format/types";
+import { formatNumber } from "./summary";
 
 /** Series palette: indigo first, distinguishable under common color blindness. */
 export const SERIES_COLORS = ["#2b4c7e", "#4f9d8f", "#d9a441", "#7a5c99", "#5b8bc9", "#9a6b4f"];
@@ -40,7 +41,10 @@ export function buildChartOption(attrs: ChartAttrs): EChartsCoreOption {
       itemHeight: 8,
       textStyle: { fontFamily: FONT, fontSize: 12, color: MUTED },
     },
-    tooltip: { trigger: kind === "pie" || kind === "scatter" ? "item" : "axis" },
+    tooltip: {
+      trigger: kind === "pie" || kind === "scatter" ? "item" : "axis",
+      valueFormatter: (v: unknown) => (typeof v === "number" ? formatNumber(v) : String(v ?? "")),
+    },
   };
   const grid = {
     left: 16,

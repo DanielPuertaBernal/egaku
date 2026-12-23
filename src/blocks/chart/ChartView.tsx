@@ -1,16 +1,19 @@
 import { NodeViewWrapper, type ReactNodeViewProps } from "@tiptap/react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
 import { useSession } from "../../app/session";
 import type { ChartAttrs } from "../../format/types";
 import "./chart.css";
+import { ChartSummaryTable } from "./ChartSummaryTable";
 import { DataEditor } from "./DataEditor";
 import { echarts } from "./echarts-setup";
 import { buildChartOption } from "./options";
+import { chartLabel } from "./summary";
 
 export function ChartView({ node, selected, updateAttributes }: ReactNodeViewProps) {
   const { readOnly } = useSession();
   const attrs = node.attrs as ChartAttrs;
+  const editorId = useId();
   const [editing, setEditing] = useState(false);
   const host = useRef<HTMLDivElement>(null);
   const chart = useRef<echarts.ECharts | null>(null);
@@ -41,22 +44,24 @@ export function ChartView({ node, selected, updateAttributes }: ReactNodeViewPro
           className="chart-block__canvas"
           ref={host}
           role="img"
-          aria-label={attrs.title ? `Chart: ${attrs.title}` : "Chart"}
+          aria-label={chartLabel(attrs)}
         />
+        <ChartSummaryTable attrs={attrs} locale={navigator.languages as string[]} />
         {!readOnly && (
           <div className="chart-block__bar" data-export-ignore contentEditable={false}>
             <button
               type="button"
               className="chart-block__toggle"
               aria-expanded={open}
+              aria-controls={open ? editorId : undefined}
               onClick={() => setEditing((v) => !v)}
             >
-              {open ? "Done" : "Edit data"}
+              {open ? "Done" : "Edit Data"}
             </button>
           </div>
         )}
         {open && (
-          <DataEditor attrs={attrs} onChange={(patch) => updateAttributes(patch)} />
+          <DataEditor id={editorId} attrs={attrs} onChange={(patch) => updateAttributes(patch)} />
         )}
       </div>
     </NodeViewWrapper>
