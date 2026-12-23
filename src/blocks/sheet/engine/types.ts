@@ -6,28 +6,9 @@ export type ErrorCode = "#DIV/0!" | "#REF!" | "#NAME?" | "#VALUE!" | "#N/A" | "#
 /** An evaluated cell: `null` is an empty cell. */
 export type Value = number | string | boolean | null | { error: ErrorCode };
 
-/** Display formats a cell can use. `date` renders a date serial number. */
-export type CellFormat = "general" | "number" | "integer" | "percent" | "currency" | "date";
+import type { CellFormat, SheetAttrs, SheetCell } from "../../../format/types";
 
-export interface SheetCell {
-  /** Raw input: a literal, or a formula when it starts with "=". */
-  v: string;
-  format?: CellFormat;
-  align?: "left" | "center" | "right";
-  bold?: boolean;
-}
-
-export interface SheetAttrs {
-  /** "sht_<ulid>" */
-  id: string;
-  name: string;
-  rows: number;
-  columns: number;
-  /** Sparse, keyed by address ("A1"). */
-  cells: Record<string, SheetCell>;
-  colWidths?: number[];
-  headerRow: boolean;
-}
+export type { CellFormat, SheetAttrs, SheetCell };
 
 export type Locale = "en" | "es";
 

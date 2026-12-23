@@ -35,7 +35,7 @@ Objective: a table block where the user builds data tables with basic spreadshee
     - Undo and redo through the editor history.
 - S4. Exports: Markdown writes the table as a GFM table of computed, formatted values. PDF draws the table as vectors (render it to SVG and reuse the chart/diagram vector path or the layout engine). PNG shows it as on screen. Linked charts export their synced data.
 - S5. Spanish and English UI, light and dark themes, sentence case; the table sits in the document flow (the grid itself may use the theme's sheet colors; exports always light).
-- S6. File format: the table is a `sheet` block node in document.json. Document it in docs/file-format.md. Assumption: also make the editor keep unknown block types as a placeholder instead of failing, so future block types degrade gracefully.
+- S6. File format: the table is a `sheet` block node in document.json. Document it in docs/file-format.md. (An unknown-block fallback for older apps is deferred: not requested.)
 
 ## Design contract
 
@@ -52,11 +52,17 @@ Objective: a table block where the user builds data tables with basic spreadshee
   - `formatValue(value, format, locale)`.
   - `rangeToChartTable(attrs, values, range): ChartTable`.
 
+## Contract in the tree (parent, before phase 2)
+
+- Types `SheetAttrs`, `SheetCell`, `CellFormat` live in src/format/types.ts (engine re-exports them). `ChartAttrs.source?: { sheetId; range }`.
+- Engine API: src/blocks/sheet/engine/index.ts (see its doc comments): evaluateSheet, parseInput, valuesInRange, parseAddress, toAddress, parseRange, formatRange, shiftFormula, adjustReferences, applyStructureChange, fillSeries, formatValue, formatDate, rangeToChartTable.
+- Stubs: src/blocks/sheet/index.ts exports `SheetBlock` (node `sheet`), owned by T2. src/blocks/sheet/link.ts exports `createLinkedChart(editor, sheetId, range): boolean` and the `SheetChartLink` extension, owned by T3. Both are registered in src/editor/extensions.ts. Messages area `sheet` (src/i18n/messages/sheet.ts) is owned by T2.
+
 ## Tasks
 
 | ID | Specs | Route | Status | Commit |
 |---|---|---|---|---|
-| T1 | S3 (engine), S6 types | delegated writer (phase 1) | pending | |
+| T1 | S3 (engine), S6 types | delegated writer (phase 1) | done | 4e6f422 |
 | T2 | S1, S3 (UI), S5 | delegated writer (phase 2, parallel with T3) | pending | |
 | T3 | S1, S2, S4, S6 | delegated writer (phase 2, parallel with T2) | pending | |
 | T4 | all | inline seam check, screenshots, docs, review | pending | |
@@ -65,3 +71,4 @@ Objective: a table block where the user builds data tables with basic spreadshee
 
 - L1 (2026-12-22, user): "en el modulo de datos me gustaria que se explorara un pocomas a se un modulo donde de puedan crear tablas y ya es mi desicion si de desa tabla de datos crear los graficos, una cosa tambien que quiero en el modulo de datos es que tengamos las fuciones basicas de excel como suma resta multi promedios atocompletar campos todo lo basico de excel para esa gestion de tablas"
 - L2 (2026-12-22, user answer): "Cuando crees una gráfica a partir de una tabla de datos, ¿qué debe pasar si después cambias la tabla?" = "Vinculada (Recomendado)".
+- L3: T1 engine done (76 tests). Parent moved the sheet types to src/format/types.ts, added ChartAttrs.source and the phase 2 stubs.
