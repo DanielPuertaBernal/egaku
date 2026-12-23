@@ -15,6 +15,7 @@ export interface PanelActions {
   text(patch: { fontSize?: number; align?: "left" | "center" | "right" }, coalesce: string): void;
   arrows(patch: { startArrow?: ArrowHead; endArrow?: ArrowHead }): void;
   rotate(degrees: number, coalesce: string): void;
+  size(w: number, h: number, coalesce: string): void;
   group(): void;
   ungroup(): void;
   routing(routing: "straight" | "orthogonal"): void;
@@ -24,6 +25,8 @@ export interface PanelActions {
   remove(): void;
 }
 
+const MIN_DIMENSION = 4;
+const MAX_DIMENSION = 4000;
 const HEX = /^#[0-9a-f]{6}$/i;
 const colorValue = (v: string | undefined, fallback: string) => (v && HEX.test(v) ? v : fallback);
 
@@ -86,6 +89,9 @@ export function PropertiesPanel({
           <input
             id="cv-rotation"
             type="number"
+            name="rotation"
+            autoComplete="off"
+            inputMode="numeric"
             min={0}
             max={359}
             step={1}
@@ -98,6 +104,38 @@ export function PropertiesPanel({
         </div>
       )}
 
+      {elements.length === 1 && firstBox && (
+        <div className="cv-field cv-field--pair">
+          {(
+            [
+              ["w", "Width"],
+              ["h", "Height"],
+            ] as const
+          ).map(([dim, label]) => (
+            <div key={dim}>
+              <label htmlFor={`cv-${dim}`}>{label}</label>
+              <input
+                id={`cv-${dim}`}
+                type="number"
+                name={label.toLowerCase()}
+                autoComplete="off"
+                inputMode="numeric"
+                min={MIN_DIMENSION}
+                max={MAX_DIMENSION}
+                step={1}
+                value={Math.round(firstBox[dim])}
+                onChange={(e) => {
+                  const v = Number(e.target.value);
+                  if (e.target.value === "" || !Number.isFinite(v) || v < MIN_DIMENSION) return;
+                  const next = Math.min(v, MAX_DIMENSION);
+                  actions.size(dim === "w" ? next : firstBox.w, dim === "h" ? next : firstBox.h, dim);
+                }}
+              />
+            </div>
+          ))}
+        </div>
+      )}
+
       {shapes.length > 0 && (
         <div className="cv-field">
           <label htmlFor="cv-fill">Fill</label>
@@ -105,6 +143,7 @@ export function PropertiesPanel({
             <input
               id="cv-fill"
               type="color"
+              name="fill"
               value={colorValue(fill, "#ffffff")}
               disabled={!hasFill}
               onChange={(e) => actions.style({ fill: e.target.value }, "fill")}
@@ -128,6 +167,7 @@ export function PropertiesPanel({
             <input
               id="cv-stroke"
               type="color"
+              name="stroke"
               value={colorValue(firstStroked.style.stroke, "#000000")}
               onChange={(e) => actions.style({ stroke: e.target.value }, "stroke")}
             />
@@ -137,6 +177,9 @@ export function PropertiesPanel({
             <input
               id="cv-sw"
               type="number"
+              name="stroke-width"
+              autoComplete="off"
+              inputMode="numeric"
               min={0}
               max={24}
               step={1}
@@ -161,6 +204,9 @@ export function PropertiesPanel({
             <input
               id="cv-fs"
               type="number"
+              name="font-size"
+              autoComplete="off"
+              inputMode="numeric"
               min={6}
               max={120}
               step={1}
@@ -250,8 +296,8 @@ export function PropertiesPanel({
 
       {elements.length > 0 && (
         <div className="cv-field">
-          <span>Group</span>
-          <div className="cv-field__row cv-field__row--even">
+          <span id="cv-group-label">Group</span>
+          <div className="cv-field__row cv-field__row--even" role="group" aria-labelledby="cv-group-label">
             <button type="button" className="cv-btn" disabled={!groupable} title="Group (Ctrl+G)" onClick={actions.group}>
               Group
             </button>
@@ -264,8 +310,8 @@ export function PropertiesPanel({
 
       {elements.length > 0 && (
         <div className="cv-field">
-          <span>Arrange</span>
-          <div className="cv-field__row cv-field__row--even">
+          <span id="cv-arrange-label">Arrange</span>
+          <div className="cv-field__row cv-field__row--even" role="group" aria-labelledby="cv-arrange-label">
             <button type="button" className="cv-btn" onClick={actions.front}>
               Bring to front
             </button>
@@ -292,7 +338,7 @@ function ArrowSelect({
   onChange(v: ArrowHead): void;
 }) {
   return (
-    <select id={id} value={value} onChange={(e) => onChange(e.target.value as ArrowHead)}>
+    <select id={id} name={id} value={value} onChange={(e) => onChange(e.target.value as ArrowHead)}>
       <option value="none">None</option>
       <option value="arrow">Arrow</option>
       <option value="triangle">Triangle</option>

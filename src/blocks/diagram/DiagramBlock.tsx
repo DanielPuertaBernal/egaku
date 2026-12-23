@@ -65,12 +65,12 @@ function DiagramView({ node, selected }: ReactNodeViewProps) {
         {preview === "empty" ? (
           <div className="diagram-block__empty" data-export-ignore>
             <strong>Empty diagram</strong>
-            <span>{readOnly ? "This diagram has no content." : "Double-click to draw."}</span>
+            <span>{readOnly ? "This diagram has no content." : "Double-click it or press Edit diagram to draw."}</span>
           </div>
         ) : (
           <img
             src={bustCache(previewUrl(sessionId, attrs.id), version)}
-            alt="Diagram"
+            alt="Diagram preview"
             style={attrs.width ? { width: attrs.width } : undefined}
             draggable={false}
             onLoad={() => setPreview("ready")}

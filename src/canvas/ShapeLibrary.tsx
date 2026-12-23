@@ -101,7 +101,10 @@ export function ShapeLibrary({ onPlace, isOverStage }: ShapeLibraryProps) {
         <input
           type="search"
           aria-label="Search shapes"
-          placeholder="Search shapes"
+          name="shape-search"
+          autoComplete="off"
+          spellCheck={false}
+          placeholder="Search shapes…"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={(e) => {
@@ -114,7 +117,7 @@ export function ShapeLibrary({ onPlace, isOverStage }: ShapeLibraryProps) {
         />
       </div>
       <div className="cv-library__list">
-        {groups.length === 0 && <p className="cv-library__empty">No shapes match “{query.trim()}”.</p>}
+        {groups.length === 0 && <p className="cv-library__empty" role="status">No shapes match “{query.trim()}”.</p>}
         {groups.map(({ library, shapes }) => {
           const open = searching || !collapsed.has(library.id);
           return (

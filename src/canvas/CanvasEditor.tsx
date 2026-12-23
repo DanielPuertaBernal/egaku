@@ -92,10 +92,12 @@ import {
   updateText,
   type History,
 } from "./model";
+import { useModalFocus } from "./modalFocus";
 import { PropertiesPanel, type PanelActions } from "./PropertiesPanel";
 import { renderCanvasSvg } from "./render";
 import { canvasNodes, FONT_FAMILY } from "./scene";
 import { ShapeLibrary } from "./ShapeLibrary";
+import { stepSelection } from "./stepSelection";
 import { getShape } from "./shapes";
 import { GRID_SIZE, snapMove, snapPoint, snapResize, type Guide, type SnapOptions } from "./snap";
 import { SvgTree } from "./SvgTree";
@@ -175,6 +177,7 @@ export function CanvasEditor({ diagramId, onClose }: CanvasEditorProps) {
   const svgRef = useRef<SVGSVGElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const editRef = useRef<HTMLTextAreaElement>(null);
+  const cancelRef = useRef<HTMLButtonElement>(null);
 
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
   const [hist, setHist] = useState<History | null>(null);
@@ -241,7 +244,7 @@ export function CanvasEditor({ diagramId, onClose }: CanvasEditorProps) {
       })
       .catch((e) => {
         if (cancelled) return;
-        setError(`Could not load the diagram. ${String(e)}`);
+        setError(`Could not load the diagram. Close the editor and try again. ${String(e)}`);
         setStatus("error");
       });
     return () => {
@@ -249,9 +252,14 @@ export function CanvasEditor({ diagramId, onClose }: CanvasEditorProps) {
     };
   }, [sessionId, diagramId, setHistory]);
 
+  useModalFocus(rootRef);
+
+  // Closing the discard prompt drops focus with its button; put it back on Cancel.
+  const promptShown = useRef(false);
   useEffect(() => {
-    rootRef.current?.focus();
-  }, []);
+    if (promptShown.current && !confirmDiscard) cancelRef.current?.focus();
+    promptShown.current = confirmDiscard;
+  }, [confirmDiscard]);
 
   useEffect(() => {
     const el = stageRef.current;
@@ -423,7 +431,7 @@ export function CanvasEditor({ diagramId, onClose }: CanvasEditorProps) {
         setSelection([id]);
         setTool("select");
       } catch (e) {
-        setError(`Could not add the image. ${String(e)}`);
+        setError(`Could not add the image. Try a different file. ${String(e)}`);
       }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -866,6 +874,18 @@ export function CanvasEditor({ diagramId, onClose }: CanvasEditorProps) {
     }
   };
 
+  /** Runs before the focus trap, so Tab on the canvas steps through elements instead of wrapping. */
+  const onKeyDownCapture = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.key !== "Tab" || e.ctrlKey || e.metaKey || e.altKey || !present) return;
+    if ((e.target as Element) !== svgRef.current) return;
+    // Past either end Tab leaves the canvas.
+    const next = stepSelection(present.order, selection, e.shiftKey);
+    if (next) {
+      e.preventDefault();
+      setSelection(next);
+    }
+  };
+
   const onKeyUp = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.key === " ") {
       spaceRef.current = false;
@@ -881,6 +901,11 @@ export function CanvasEditor({ diagramId, onClose }: CanvasEditorProps) {
     routing: (routing) => apply((c) => setRouting(c, selection, routing)),
     resetRoute: () => apply((c) => resetWaypoints(c, selection)),
     rotate: (degrees, key) => apply((c) => setRotation(c, selection, degrees), `rotate:${selection.join()}:${key}`),
+    size: (w, h, key) =>
+      apply((c) => {
+        const el = c.elements[selection[0]];
+        return el && el.type !== "connector" ? setBox(c, selection[0], { x: el.x, y: el.y, w, h }) : c;
+      }, `size:${selection.join()}:${key}`),
     // These buttons turn off once they have done their job, which would drop the keyboard focus.
     group: () => {
       rootRef.current?.focus({ preventScroll: true });
@@ -918,7 +943,7 @@ export function CanvasEditor({ diagramId, onClose }: CanvasEditorProps) {
       markDirty();
       onClose(true);
     } catch (e) {
-      setError(`Could not save the diagram. ${String(e)}`);
+      setError(`Could not save the diagram. Press Done to try again. ${String(e)}`);
       setSaving(false);
     }
   };
@@ -969,6 +994,15 @@ export function CanvasEditor({ diagramId, onClose }: CanvasEditorProps) {
   const editBox =
     editing && editingEl && (editingEl.type === "shape" || editingEl.type === "text") ? editingEl : null;
 
+  const announcement = editing
+    ? ""
+    : tool !== "select"
+      ? `${TOOLS.find((t) => t.tool === tool)?.label ?? "Draw"} tool`
+      : selection.length > 1
+        ? `${selection.length} elements selected`
+        : single
+          ? `${single.type === "connector" ? "Line" : single.type === "shape" ? "Shape" : single.type === "text" ? "Text" : "Image"} selected`
+          : "";
   const cursor = spaceDown ? "grab" : tool !== "select" ? "crosshair" : "default";
 
   return createPortal(
@@ -977,8 +1011,9 @@ export function CanvasEditor({ diagramId, onClose }: CanvasEditorProps) {
       className="cv"
       role="dialog"
       aria-modal="true"
-      aria-label="Diagram editor"
+      aria-labelledby="cv-title"
       tabIndex={-1}
+      onKeyDownCapture={onKeyDownCapture}
       onKeyDown={onKeyDown}
       onKeyUp={onKeyUp}
       onPaste={onPaste}
@@ -986,11 +1021,13 @@ export function CanvasEditor({ diagramId, onClose }: CanvasEditorProps) {
       onDoubleClick={(e) => e.stopPropagation()}
       onMouseDown={(e) => e.stopPropagation()}
     >
-      <header className="cv-bar">
-        <button type="button" className="cv-btn" onClick={cancel}>
+      <header className="cv-bar" inert={confirmDiscard}>
+        <button ref={cancelRef} type="button" className="cv-btn" onClick={cancel}>
           Cancel
         </button>
-        <span className="cv-bar__title">Edit diagram</span>
+        <h1 id="cv-title" className="cv-bar__title">
+          Edit diagram
+        </h1>
         <div className="cv-bar__group" role="group" aria-label="History">
           <button type="button" className="cv-icon" aria-label="Undo" title="Undo (Ctrl+Z)" disabled={!hist || hist.past.length === 0} onClick={doUndo}>
             <UndoIcon />
@@ -1003,7 +1040,7 @@ export function CanvasEditor({ diagramId, onClose }: CanvasEditorProps) {
           <button type="button" className="cv-icon" aria-label="Zoom out" title="Zoom out" onClick={() => zoomAt(1 / 1.25, stage.w / 2, stage.h / 2)}>
             <ZoomOutIcon />
           </button>
-          <span className="cv-bar__zoom" aria-live="off">
+          <span className="cv-bar__zoom" title="Zoom level">
             {Math.round(z * 100)}%
           </span>
           <button type="button" className="cv-icon" aria-label="Zoom in" title="Zoom in" onClick={() => zoomAt(1.25, stage.w / 2, stage.h / 2)}>
@@ -1036,7 +1073,7 @@ export function CanvasEditor({ diagramId, onClose }: CanvasEditorProps) {
         </button>
       </header>
 
-      <div className={libraryOpen ? "cv-body cv-body--library" : "cv-body"}>
+      <div className={libraryOpen ? "cv-body cv-body--library" : "cv-body"} inert={confirmDiscard}>
         <nav className="cv-rail" aria-label="Tools">
           {TOOLS.map((t) => (
             <button
@@ -1075,6 +1112,8 @@ export function CanvasEditor({ diagramId, onClose }: CanvasEditorProps) {
             ref={fileRef}
             type="file"
             hidden
+            tabIndex={-1}
+            aria-label="Choose an image file"
             accept={IMAGE_TYPES.join(",")}
             data-testid="cv-file"
             onChange={(e) => {
@@ -1095,8 +1134,10 @@ export function CanvasEditor({ diagramId, onClose }: CanvasEditorProps) {
             <svg
               ref={svgRef}
               className="cv-svg"
-              role="img"
+              role="group"
               aria-label="Diagram canvas"
+              aria-describedby="cv-canvas-hint"
+              tabIndex={0}
               onPointerDown={onPointerDown}
               onPointerMove={onPointerMove}
               onPointerUp={onPointerUp}
@@ -1282,11 +1323,16 @@ export function CanvasEditor({ diagramId, onClose }: CanvasEditorProps) {
               </g>
             </svg>
           )}
+          <p id="cv-canvas-hint" className="cv-sr">
+            Press Tab to step through the elements, arrow keys to move the selection, Delete to remove it.
+          </p>
           {editing && editBox && (
             <textarea
               ref={editRef}
               className="cv-edit"
               aria-label="Element text"
+              name="element-text"
+              autoComplete="off"
               value={editing.value}
               spellCheck={false}
               onChange={(e) => setEditing({ ...editing, value: e.target.value })}
@@ -1307,6 +1353,10 @@ export function CanvasEditor({ diagramId, onClose }: CanvasEditorProps) {
         </div>
 
         {canvas && <PropertiesPanel canvas={canvas} selection={selection} actions={panelActions} />}
+      </div>
+
+      <div className="cv-sr" role="status" aria-live="polite">
+        {announcement}
       </div>
 
       {confirmDiscard && (
