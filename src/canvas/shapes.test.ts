@@ -49,7 +49,7 @@ describe("shape registry", () => {
     }
   });
 
-  it.each(REQUIRED)("%s has a non-empty outline and a text box", (key) => {
+  it.each(SHAPES.map((s) => s.key))("%s has a non-empty outline and a text box", (key) => {
     const def = getShape(key)!;
     const d = def.outline(120, 90);
     expect(d).toMatch(/^M/);
@@ -60,7 +60,7 @@ describe("shape registry", () => {
     expect(t.h).toBeGreaterThan(0);
   });
 
-  it.each(REQUIRED)("%s renders in renderCanvasSvg and can be hit", (key) => {
+  it.each(SHAPES.map((s) => s.key))("%s renders in renderCanvasSvg and can be hit", (key) => {
     const c = canvasWith(key, "Label");
     const svg = renderCanvasSvg(c, noImages);
     const doc = new DOMParser().parseFromString(svg, "image/svg+xml");
