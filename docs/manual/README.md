@@ -10,7 +10,7 @@ En las capturas de este manual los recuadros rojos con número señalan lo que s
 2. [Escribir](#2-escribir)
 3. [Imágenes](#3-imágenes)
 4. [Diagramas](#4-diagramas)
-5. [Gráficos](#5-gráficos)
+5. [Gráficos y tablas](#5-gráficos)
 6. [Guardar y abrir](#6-guardar-y-abrir)
 7. [Exportar](#7-exportar)
 8. [Ajustes: idioma y tema](#8-ajustes-idioma-y-tema)
@@ -130,6 +130,21 @@ Pulsa **Listo**. El diagrama aparece en el documento como una vista previa; para
 3. **Tabla de datos:** la primera columna son las categorías y cada columna siguiente es una serie. Edita las celdas directamente. Puedes **pegar celdas copiadas desde Excel, Hojas de cálculo de Google o LibreOffice** en cualquier celda.
 4. **Añadir fila** y **Añadir columna**. La **×** de cada fila o columna la elimina.
 5. **Listo** cierra el editor. El gráfico se actualiza mientras escribes.
+
+### Tablas de datos
+
+Una tabla funciona como una hoja de cálculo pequeña dentro del documento.
+
+1. Pulsa **Tabla** en la barra. Se inserta una tabla vacía.
+2. Haz clic en una celda y escribe. **Tab** pasa a la celda de la derecha y **Enter** baja a la siguiente fila, a la columna donde empezaste. Al llegar al final, la tabla añade una fila.
+3. Para calcular, escribe una fórmula que empiece por `=`, por ejemplo `=B2*C2` o `=SUMA(B2:B4)`. Las funciones se aceptan en español o en inglés (SUMA o SUM, PROMEDIO o AVERAGE, SI o IF...). El botón **Σ** suma la columna de arriba.
+4. Arrastra el **cuadrito de la esquina** de la selección para autocompletar: continúa series (1, 2, 3, meses, días) y copia fórmulas ajustando sus referencias.
+5. La barra de la tabla inserta o borra filas y columnas, ordena (A→Z, Z→A) y da formato a los números (número, entero, porcentaje, moneda, fecha), la negrita y la alineación. También funciona el clic derecho.
+6. Para hacer un gráfico, selecciona un rango y pulsa **Crear gráfico**. El gráfico queda **vinculado**: si cambias la tabla, se actualiza solo.
+
+![Tabla con totales y su gráfico vinculado](img/16-tabla.png)
+
+Puedes copiar y pegar celdas con Excel o con Hojas de cálculo de Google. Al exportar, las tablas salen como tabla en Markdown, como tabla vectorial en PDF y tal cual en PNG.
 
 ## 6. Guardar y abrir
 
