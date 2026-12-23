@@ -6,6 +6,7 @@ import { displayName } from "./app/paths";
 import { SessionContext, type SessionInfo } from "./app/session";
 import { Notices } from "./app/Notices";
 import { Toolbar } from "./app/Toolbar";
+import { UpdatesProvider } from "./app/updates/UpdatesProvider";
 import { useDocument } from "./app/useDocument";
 import { DocumentEditor } from "./editor/DocumentEditor";
 import { insertBlock } from "./editor/insertBlock";
@@ -129,57 +130,59 @@ export default function App() {
   };
 
   return (
-    <div className="app">
-      <a
-        className="skip-link"
-        href="#document"
-        onClick={(event) => {
-          event.preventDefault();
-          editor?.commands.focus();
-        }}
-      >
-        {t("app.skipToDocument")}
-      </a>
-      <Toolbar
-        editor={editor}
-        name={name}
-        dirty={dirty}
-        readOnly={!!opened?.readOnly}
-        onNew={doc.createNew}
-        onOpen={doc.openFile}
-        onSave={doc.saveCurrent}
-        onInsertImage={() => imageInput.current?.click()}
-        onExport={runExport}
-      />
-      <input
-        ref={imageInput}
-        type="file"
-        accept="image/png,image/jpeg,image/gif,image/webp"
-        multiple
-        hidden
-        tabIndex={-1}
-        aria-label={t("app.chooseImages")}
-        onChange={insertImageFromFile}
-      />
-      <main className="desk" id="document">
-        {opened?.readOnly && (
-          <p className="banner" role="note">{t("app.readOnlyBanner")}</p>
-        )}
-        <div className="sheet" ref={sheetRef}>
-          {opened && session && (
-            <SessionContext.Provider value={session}>
-              <DocumentEditor
-                key={opened.sessionId}
-                opened={opened}
-                onEditor={onEditor}
-                onChange={doc.markDirty}
-                onError={(text) => setNotice({ kind: "error", text })}
-              />
-            </SessionContext.Provider>
+    <UpdatesProvider confirmDiscard={doc.confirmDiscard}>
+      <div className="app">
+        <a
+          className="skip-link"
+          href="#document"
+          onClick={(event) => {
+            event.preventDefault();
+            editor?.commands.focus();
+          }}
+        >
+          {t("app.skipToDocument")}
+        </a>
+        <Toolbar
+          editor={editor}
+          name={name}
+          dirty={dirty}
+          readOnly={!!opened?.readOnly}
+          onNew={doc.createNew}
+          onOpen={doc.openFile}
+          onSave={doc.saveCurrent}
+          onInsertImage={() => imageInput.current?.click()}
+          onExport={runExport}
+        />
+        <input
+          ref={imageInput}
+          type="file"
+          accept="image/png,image/jpeg,image/gif,image/webp"
+          multiple
+          hidden
+          tabIndex={-1}
+          aria-label={t("app.chooseImages")}
+          onChange={insertImageFromFile}
+        />
+        <main className="desk" id="document">
+          {opened?.readOnly && (
+            <p className="banner" role="note">{t("app.readOnlyBanner")}</p>
           )}
-        </div>
-      </main>
-      <Notices notice={notice} onDismiss={() => setNotice(null)} />
-    </div>
+          <div className="sheet" ref={sheetRef}>
+            {opened && session && (
+              <SessionContext.Provider value={session}>
+                <DocumentEditor
+                  key={opened.sessionId}
+                  opened={opened}
+                  onEditor={onEditor}
+                  onChange={doc.markDirty}
+                  onError={(text) => setNotice({ kind: "error", text })}
+                />
+              </SessionContext.Provider>
+            )}
+          </div>
+        </main>
+        <Notices notice={notice} onDismiss={() => setNotice(null)} />
+      </div>
+    </UpdatesProvider>
   );
 }
