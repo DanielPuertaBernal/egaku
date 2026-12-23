@@ -14,14 +14,15 @@ Branch: `feat/i18n-theme` · Delivery: ask-on-risk · Test runners: `pnpm test`,
 ## Tasks
 
 - [x] T1 (S2, S3 errors, S4 tokens) i18n core, theme store, dark tokens, settings menu, coded Rust errors · inline · eebc6f1 (RED: missing modules, IPC error code; GREEN: 25 shell/i18n tests, all cargo tests)
-- [ ] T2 (S3, S4) App shell, editor, image block · delegated (parallel unit) · pending
-- [ ] T3 (S3, S4) Diagram editor and block · delegated (parallel unit) · pending
-- [ ] T4 (S3, S4, S5) Chart block · delegated (parallel unit) · pending
-- [ ] T5 (S3, S4, S5) Exports · delegated (parallel unit) · pending
-- [ ] T6 (S1-S5) Seam check, screenshots in both languages and themes, README, release build, launch the app · inline · pending
+- [x] T2 (S3, S4) App shell, editor, image block · delegated (parallel unit) · c3d27b2 (RED: 5 failing i18n tests; GREEN: 525 total)
+- [x] T3 (S3, S4) Diagram editor and block · delegated (parallel unit) · 6f8e559 (RED: 5 failing; GREEN: 337 canvas/diagram tests)
+- [x] T4 (S3, S4, S5) Chart block · delegated (parallel unit) · bff9819 (RED: 5 failing; GREEN: 72 chart tests)
+- [x] T5 (S3, S4, S5) Exports · delegated (parallel unit) · db63d10 (RED: 4 failing; GREEN: 83 export tests; PNG dark and light captures byte-identical)
+- [x] T6 (S1-S5) Seam check, screenshots in both languages and themes, README, release build, launch the app · inline · 525 vitest, all cargo tests, tsc; es+dark and en+light screenshots
 
 ## Log
 
 - L1 (2026-12-22, user): "y que el app este ne aspañol e ingesl mod claro y mode oscuro".
 - L2: Earlier decision still applies: "usa mayúscula solo inicial en toda la app" (sentence case in both languages).
 - L3: Earlier request still applies: "cuando teminas lanza el app".
+- L4: Known gaps from the writers: a notice already on screen keeps its language; the UML class default text is stored in English; long Spanish shape labels wrap at narrow widths (full text in the tooltip).

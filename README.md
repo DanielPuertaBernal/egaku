@@ -38,6 +38,8 @@ Desktop app for Linux and Windows to write block-based documents with diagrams, 
 
 The seal next to the document name is filled when everything is saved and outlined when there are unsaved changes.
 
+**Settings** sets the language (Español or English) and the appearance (light or dark). Both follow the system until you choose, and your choice is remembered. Exports always use the light appearance.
+
 In the diagram editor:
 
 - **Shapes:** pick them from the library panel (searchable), click to place or drag onto the canvas. See [docs/shapes.md](docs/shapes.md).
